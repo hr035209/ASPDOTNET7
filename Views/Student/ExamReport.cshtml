@@ -1,0 +1,89 @@
+﻿@model ASPDOTNET.Models.StudentMarksVm
+@inject Microsoft.Extensions.Configuration.IConfiguration Config
+@{
+    Layout = null;
+    var c = System.Globalization.CultureInfo.InvariantCulture;
+    string name = Config["Payment:InstitutionName"] ?? "";
+    var r = Model.Row;
+    var e = r.Exam;
+    int no = 0;
+}
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Result</title>
+    <style>
+        body {
+            margin: 0;
+            color: #111;
+            font-family: Arial, Helvetica, sans-serif;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 20px;
+        }
+
+        .sub {
+            margin: 3px 0 12px;
+            font-size: 12px;
+            line-height: 1.5;
+            color: #333;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+
+        th {
+            text-align: left;
+            background: #198754;
+            color: #fff;
+        }
+
+        th, td {
+            padding: 6px 7px;
+            vertical-align: top;
+        }
+
+        td {
+            border-bottom: 1px solid #cfd6dc;
+        }
+
+        .n {
+            white-space: nowrap;
+        }
+    </style>
+</head>
+<body>
+    <div class="paper">
+        <h1>@(string.IsNullOrWhiteSpace(name) ? "ASPDOTNET" : name)</h1>
+        <div class="sub">
+            <b>Result: @e.Title</b>@(r.State == "Published" ? "" : " (" + r.State + ")")<br />
+            @r.Course, @(r.Batch == "" ? "all batches" : r.Batch), @e.Day.ToString("dd MMM yyyy", c). Full marks: @StudentGrade.Text(e.FullMarks)@(r.Average == null ? "" : ". Average: " + r.Average + "%")<br />
+            Made on @DateTime.Now.ToString("dd MMM yyyy, hh:mm tt", c), @Model.Rows.Count students
+        </div>
+        <table>
+            <thead><tr><th>No.</th><th>Student</th><th>Student ID</th><th>Batch</th><th>Mark</th><th>Percent</th><th>Result</th><th>Place</th></tr></thead>
+            <tbody>
+                @foreach (var s in Model.Rows)
+                {
+                    <tr>
+                        <td>@(++no)</td>
+                        <td>@s.Name</td>
+                        <td class="n">@s.Code</td>
+                        <td>@(s.Batch == "" ? "-" : s.Batch)</td>
+                        <td class="n">@(s.Mark == null ? "-" : StudentGrade.Text(s.Mark.Value))</td>
+                        <td class="n">@(s.Mark == null ? "-" : StudentGrade.Percent(s.Mark.Value, e.FullMarks) + "%")</td>
+                        <td class="n">@(!s.Written ? "-" : s.Mark == null ? "Absent" : StudentGrade.Word(s.Mark.Value, e.FullMarks))</td>
+                        <td class="n">@(s.Place?.ToString() ?? "-")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</body>
+</html>

@@ -1,0 +1,52 @@
+﻿@model ASPDOTNET.Models.BoardPager
+@{
+    int from = Model.Total == 0 ? 0 : Model.Skip + 1, to = Math.Min(Model.Skip + Model.Size, Model.Total);
+    var numbers = Enumerable.Range(1, Model.Pages).Where(n => n == 1 || n == Model.Pages || Math.Abs(n - Model.Page) <= 1).ToList();
+    string Link(int n) => Model.Url + "&page=" + n;
+}
+@if (Model.Total > 0)
+{
+    <div class="stu-pager">
+        <span>Showing @from to @to of @Model.Total</span>
+        @if (Model.Pages > 1)
+        {
+            <nav class="n" aria-label="Pages">
+                @if (Model.Page > 1)
+                {
+                    <a href="@Link(Model.Page - 1)" data-nav rel="prev">Previous</a>
+                }
+                else
+                {
+
+                    <span class="off">Previous</span>
+                }
+                @for (int i = 0; i < numbers.Count; i++)
+                {
+                    if (i > 0 && numbers[i] - numbers[i - 1] > 1)
+                    {
+                        <span class="dots">&hellip;</span>
+                    }
+                    if (numbers[i] == Model.Page)
+                    {
+
+                        <span class="on" aria-current="page">@numbers[i]</span>
+                    }
+                    else
+                    {
+
+                        <a href="@Link(numbers[i])" data-nav aria-label="Page @numbers[i]">@numbers[i]</a>
+                    }
+                }
+                @if (Model.Page < Model.Pages)
+                {
+                    <a href="@Link(Model.Page + 1)" data-nav rel="next">Next</a>
+                }
+                else
+                {
+
+                    <span class="off">Next</span>
+                }
+            </nav>
+        }
+    </div>
+}

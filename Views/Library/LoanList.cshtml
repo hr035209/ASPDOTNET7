@@ -1,0 +1,67 @@
+﻿@model ASPDOTNET.Models.LibraryVm
+@{
+    var c = System.Globalization.CultureInfo.InvariantCulture;
+    string[] colors = { "#1f51bd", "#15773a", "#6430c0", "#b0215f", "#0f6f67", "#a8440b" };
+    int no = Model.Pager.Skip;
+    string Day(DateOnly? d) => d?.ToString("dd MMM yyyy", c) ?? "-";
+}
+<div data-title="@(Model.IsAdmin ? "Borrowed books" : "My books")" data-new-loans="@Model.NewLoans" data-new-requests="@Model.NewRequests" data-counts="@System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object> { ["loan"] = Model.StateCounts })">
+    @if (Model.Loans.Count == 0)
+    {
+        <div class="stu-none">@(Model.Query.State != null || !string.IsNullOrEmpty(Model.Query.Q) ? "Nothing found." : Model.IsAdmin ? "No book is given yet. Give one with the + button." : "You have not borrowed a book yet.")</div>
+    }
+    else
+    {
+        <div class="stu-scroll" tabindex="0" role="region" aria-label="Borrowed books">
+            <div class="stu-list bo-loans @(Model.IsAdmin ? "" : "own")">
+                <div class="stu-headrow"><span>No.</span><span>Book</span>@if (Model.IsAdmin) {
+                    <span>Name</span><span>Student ID</span>
+                }
+                <span>Given</span><span>Last day</span><span>Returned</span><span>State</span>@if (Model.IsAdmin) {
+                <span>Action</span>
+            }
+        </div>
+        @foreach (var r in Model.Loans)
+        {
+            var l = r.Loan;
+            string state = l.State(Model.Today);
+            int late = Model.Today.DayNumber - l.DueOn.DayNumber;
+
+            no++;
+            <div class="stu-row">
+                <span class="stu-no" style="background:@colors[(no - 1) % colors.Length]">@no</span>
+                <span class="stu-name" title="@r.Title">@r.Title</span>
+                @if (Model.IsAdmin)
+                {
+                    <span title="@l.UserName">@l.UserName</span>
+                    <span>@(l.UserCode == "" ? "Teacher" : l.UserCode)</span>
+                }
+                <span>@Day(l.GivenOn)</span>
+                <span>@Day(l.DueOn)</span>
+                <span>@Day(l.ReturnedOn)</span>
+                <span><span class="stu-pill @LibraryLoan.Css(state)">@state@(state == "Late" ? " " + late + (late == 1 ? " day" : " days") : "")</span></span>
+                @if (Model.IsAdmin)
+                {
+                    <span class="stu-acts">
+                        <button type="button" class="icon-btn icon-edit" data-open="liLoan" data-about="@r.Title, @l.UserName" title="Edit" aria-label="Edit @r.Title, @l.UserName"
+                                data-fill="@System.Text.Json.JsonSerializer.Serialize(new { id = l.Id, givenOn = l.GivenOn.ToString("yyyy-MM-dd", c), dueOn = l.DueOn.ToString("yyyy-MM-dd", c), returnedOn = l.ReturnedOn?.ToString("yyyy-MM-dd", c) })">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 00-4-4L4 16v4zM14 6l4 4" /></svg>
+                        </button>
+                        <button type="button" class="icon-btn icon-delete del" title="Delete" aria-label="Delete @r.Title, @l.UserName"
+                                data-ask="Delete this line: &quot;@r.Title&quot;, @l.UserName?@(l.ReturnedOn == null ? " The book then counts as on the shelf. If it only came back, press Take back instead." : "")" data-post="DeleteLoan" data-id="@l.Id" data-word="Delete">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" /></svg>
+                        </button>
+                        @if (l.ReturnedOn == null)
+                        {
+                            <button type="button" class="stu-mark in bo-back" data-ask="Is &quot;@r.Title&quot; back from @l.UserName?" data-post="TakeBack" data-id="@l.Id" data-word="Yes, it is back" data-good>Take back</button>
+                            <button type="button" class="stu-mark bo-more" data-open="liExtend" data-about="@r.Title, @l.UserName" data-fill="@System.Text.Json.JsonSerializer.Serialize(new { id = l.Id, dueOn = (l.DueOn < Model.Today ? Model.Today : l.DueOn).AddDays(7).ToString("yyyy-MM-dd", c) })">More days</button>
+                        }
+                    </span>
+                }
+            </div>
+        }
+    </div>
+</div>
+    }
+<partial name="BoardPager" model="Model.Pager" />
+</div>

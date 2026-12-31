@@ -1,0 +1,65 @@
+﻿@model ASPDOTNET.Models.StudentMarksVm
+@{
+    var c = System.Globalization.CultureInfo.InvariantCulture;
+    var r = Model.Row;
+    var e = r.Exam;
+    int no = 0;
+}
+<div id="exSheet" data-id="@e.Id" data-full="@StudentGrade.Text(e.FullMarks)" data-write="@(Model.CanWrite ? "1" : "")" data-day="@e.Day.ToString("yyyy-MM-dd", c)">
+    <div class="stu-top">
+        <h2>@e.Title</h2>
+        <span class="stu-pill @r.Css">@r.State</span>
+    </div>
+    <div class="mb-2">@r.Course, @(r.Batch == "" ? "all batches" : r.Batch), @e.Day.ToString("dd MMM yyyy", c). Full marks: <b>@StudentGrade.Text(e.FullMarks)</b>@(r.Average == null ? "" : ". Average: " + r.Average + "%")</div>
+    @if (Model.Notice != "")
+    {
+        <div class="alert alert-warning py-2">@Model.Notice</div>
+    }
+    @if (Model.Rows.Count == 0)
+    {
+        <div class="stu-none">No student of this course was admitted on or before the day of the exam.</div>
+    }
+    else
+    {
+        <div class="stu-scroll ex-scroll">
+            <table class="stu-table">
+                <thead><tr><th>No.</th><th>Student</th><th>Student ID</th><th>Batch</th><th>Mark</th><th>Absent</th><th>Percent</th><th>Result</th>@if (!Model.CanWrite) {
+                    <th>Place</th>
+                }
+            </tr></thead>
+            <tbody>
+                @foreach (var s in Model.Rows)
+                {
+                    string word = !s.Written ? "" : s.Mark == null ? "Absent" : StudentGrade.Word(s.Mark.Value, e.FullMarks);
+
+                    <tr data-student="@s.Id">
+                        <td>@(++no)</td>
+                        <td><b>@s.Name</b></td>
+                        <td>@s.Code</td>
+                        <td>@(s.Batch == "" ? "-" : s.Batch)</td>
+                        @if (Model.CanWrite)
+                        {
+                            <td><input type="text" class="form-control ex-mark" inputmode="decimal" maxlength="7" value="@(s.Mark == null ? "" : StudentGrade.Text(s.Mark.Value))" disabled="@(s.Written && s.Mark == null)" aria-label="Mark of @s.Name" /></td>
+                            <td><input type="checkbox" class="form-check-input ex-absent" checked="@(s.Written && s.Mark == null)" aria-label="@s.Name was absent" /></td>
+                        }
+                        else
+                        {
+                            <td><b>@(s.Mark == null ? "-" : StudentGrade.Text(s.Mark.Value))</b></td>
+                            <td>@(word == "Absent" ? "Yes" : "-")</td>
+                        }
+                        <td data-percent>@(s.Mark == null ? "-" : StudentGrade.Percent(s.Mark.Value, e.FullMarks) + "%")</td>
+                        <td data-word>@if (word != "") {
+                            <span class="stu-pill @StudentGrade.Css(word)">@word</span>
+                        }
+                    </td>
+                    @if (!Model.CanWrite)
+                    {
+                        <td>@(s.Place?.ToString() ?? "-")</td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+    }
+</div>

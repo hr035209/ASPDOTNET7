@@ -1,0 +1,51 @@
+﻿@model ASPDOTNET.Models.StudentMainVm
+@{
+    var c = System.Globalization.CultureInfo.InvariantCulture;
+    string[] colors = { "#1f51bd", "#15773a", "#6430c0", "#b0215f", "#0f6f67", "#a8440b" };
+}
+<div class="stu-scroll" tabindex="0" role="region" aria-label="Exams">
+    <div class="stu-list exam">
+        <div class="stu-headrow">
+            <span>No.</span><span>Exam</span><span>Course</span><span>Batch</span><span>Date</span><span>Full marks</span><span>Marks written</span><span>Average</span><span>Result</span><span>Action</span>
+        </div>
+        @foreach (var r in Model.Exams)
+        {
+            var e = r.Exam;
+
+            <div class="stu-row" data-id="@e.Id" data-name="@e.Title" data-course="@e.CourseItemId" data-batch="@e.BatchId" data-day="@e.Day.ToString("yyyy-MM-dd", c)" data-start="@e.StartAt?.ToString("HH:mm", c)" data-full="@StudentGrade.Text(e.FullMarks)" data-marked="@r.Marked">
+                <span class="stu-no" style="background:@colors[(r.No - 1) % colors.Length]">@r.No</span>
+                <span class="stu-name" title="@e.Title">@e.Title</span>
+                <span title="@r.Course">@r.Course</span>
+                <span title="@r.Batch">@(r.Batch == "" ? "All batches" : r.Batch)</span>
+                <span>@e.Day.ToString("dd MMM yyyy", c)@(e.StartAt == null ? "" : ", " + e.StartAt.Value.ToString("hh:mm tt", c))</span>
+                <span>@StudentGrade.Text(e.FullMarks)</span>
+                <span>@r.Marked of @r.Students</span>
+                <span>@(r.Average == null ? "-" : r.Average + "%")</span>
+                <span><span class="stu-pill @r.Css">@r.State</span></span>
+                <span class="stu-acts">
+                    <button type="button" class="stu-mark in" data-exam="marks">@(r.State == "Published" ? "Result" : "Marks")</button>
+                    @if (Model.IsAdmin)
+                    {
+                        if (r.State == "Published")
+                        {
+                            <button type="button" class="stu-mark back" data-exam="back" title="The students do not see it any more">Take back</button>
+                        }
+                        else if (r.State == "Upcoming")
+                        {
+                            <span class="gap publish"></span>
+                        }
+                        else
+                        {
+                            <button type="button" class="stu-mark publish" data-exam="publish" title="Show the result to the students">Publish</button>
+                        }
+                        if (r.State != "Published")
+                        {
+                            <button type="button" class="icon-btn icon-edit" data-exam="edit" title="Edit" aria-label="Edit @e.Title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z" /></svg></button>
+                            <button type="button" class="icon-btn icon-delete" data-exam="delete" title="Delete" aria-label="Delete @e.Title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg></button>
+                        }
+                    }
+                </span>
+            </div>
+        }
+    </div>
+</div>

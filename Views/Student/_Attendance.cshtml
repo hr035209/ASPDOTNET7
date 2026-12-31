@@ -1,0 +1,54 @@
+﻿@model ASPDOTNET.Models.StudentMainVm
+@{
+    string baseUrl = Url.Action("Index", "Student") ?? "/Student";
+    string[] colors = { "#1f51bd", "#15773a", "#6430c0", "#b0215f", "#0f6f67", "#a8440b" };
+}
+<div class="stu-scroll" tabindex="0" role="region" aria-label="Attendance">
+    <div class="stu-list att">
+        <div class="stu-headrow">
+            <span>No.</span><span>Student</span><span>Student ID</span><span>Course</span><span>Batch</span><span>State</span><span>In</span><span>Out</span><span>Time inside</span><span>Last 30 days</span><span>Action</span>
+        </div>
+        @foreach (var r in Model.Presence)
+        {
+            var d = r.Day;
+
+            <div class="stu-row" data-id="@r.Id" data-name="@r.Name" data-visit="@r.Visit?.Id">
+                <span class="stu-no" style="background:@colors[(r.No - 1) % colors.Length]">@r.No</span>
+                <span class="stu-name" title="@r.Name">@r.Name</span>
+                <span>@r.Code</span>
+                <span title="@r.Course">
+                    @r.Course@if (r.More > 0)
+                    {
+                        <span class="stu-more" title="@r.More more course(s)">+@r.More</span>
+                    }
+                </span>
+                <span title="@r.Batch">@(r.Batch == "" ? "-" : r.Batch)</span>
+                <span><span class="stu-pill @d.Css">@d.State</span></span>
+                <span>@d.In</span>
+                <span>@(d.Inside ? "-" : d.Out)</span>
+                <span>@d.Stay</span>
+                <span title="@(r.Rate.Held == 0 ? "No class day yet" : r.Rate.Came + " of " + r.Rate.Held + " class days")">@(r.Rate.Held == 0 ? "" : r.Rate.Percent + "% ")<span class="stu-pill @r.Rate.Css">@r.Rate.Word</span></span>
+                <span class="stu-acts">
+                    @if (Model.IsAdmin && r.Visit == null)
+                    {
+                        <button type="button" class="stu-mark in" data-att="add" aria-label="Add the attendance of @r.Name">Add</button>
+                    }
+                    else if (Model.IsAdmin && d.Inside)
+                    {
+                        <button type="button" class="stu-mark out" data-mark="out" title="Goes out now" aria-label="@r.Name goes out now">Out</button>
+                    }
+                    else if (Model.IsAdmin)
+                    {
+                        <span class="gap wide"></span>
+                    }
+                    <a href="@baseUrl?view=one&id=@r.Id" data-view-one class="icon-btn icon-view" title="See everything" aria-label="See @r.Name"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg></a>
+                    @if (Model.IsAdmin && r.Visit != null)
+                    {
+                        <button type="button" class="icon-btn icon-edit" data-att="edit" data-in="@r.Visit.InAt.ToLocalTime().ToString("HH:mm")" data-out="@(r.Visit.OutAt?.ToLocalTime().ToString("HH:mm"))" title="Edit" aria-label="Edit the attendance of @r.Name"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z" /></svg></button>
+                        <button type="button" class="icon-btn icon-delete" data-att="delete" data-words="In @d.In@(r.Visit.OutAt == null ? "" : ", Out " + d.Out)" title="Delete" aria-label="Delete the attendance of @r.Name"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg></button>
+                    }
+                </span>
+            </div>
+        }
+    </div>
+</div>

@@ -1,0 +1,266 @@
+﻿@model ASPDOTNET.Models.StudentMainVm
+@{
+    var q = Model.Query;
+    string baseUrl = Url.Action("Index", "Student") ?? "/Student";
+    string[] colors = { "#1f51bd", "#15773a", "#6430c0", "#b0215f", "#0f6f67", "#a8440b" };
+    string title = q.View switch { "category" => "Category", "course" => "Course", "batch" => "Batch", "payment" => "Payment", "teacher" => "Teacher", "status" => "Status", "exam" => "Exams and results", "attendance" => "Attendance, " + (q.Day.HasValue ? Day(q.Day.Value) : "today"), _ => "All students" };
+    string Day(DateOnly d) => d.ToString("dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+
+    string PageUrl(int page) { var c = q.Copy(); c.Page = page; return baseUrl + c.Url(); }
+
+    // 1 ... 4 5 6 ... 20
+    var numbers = new List<int>();
+    for (int i = 1; i <= Model.Pages; i++)
+    {
+        if (i == 1 || i == Model.Pages || Math.Abs(i - q.Page) <= 1 || (q.Page <= 3 && i <= 4) || (q.Page >= Model.Pages - 2 && i >= Model.Pages - 3)) numbers.Add(i);
+    }
+
+    int from = Model.Total == 0 ? 0 : (q.Page - 1) * q.Size + 1;
+    int to = Math.Min(q.Page * q.Size, Model.Total);
+}
+
+<div data-title="@title">
+    @* the numbers of the lists above; student-page.js writes them there: "CSE (4)" *@
+    @foreach (var g in new[] { (Key: Model.ChipKey, Items: Model.Chips), (Key: "batch", Items: Model.BatchChips) }.Where(g => g.Items.Count > 0))
+    {
+        <div class="stu-counts" data-key="@g.Key" hidden>
+            @foreach (var c in g.Items)
+            {
+                <i data-value="@c.Value" data-count="@c.Count"></i>
+            }
+        </div>
+    }
+
+    @if (q.View == "payment")
+    {
+        // what stands on the PAYMENT page: the fee of every course, and who has paid without being a student yet
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+
+        if (Model.Fees.Count > 0)
+        {
+            <details class="stu-block" open="@(Model.Total == 0)">
+                <summary>Course fees (@Model.Fees.Count(f => f.Amount != null) of @Model.Fees.Count declared)</summary>
+                <div class="stu-scroll">
+                    <table class="stu-table">
+                        <thead><tr><th>Category</th><th>Course</th><th>Fee (BDT)</th><th>Last date</th><th>State</th><th>Paid by</th><th>Collected (BDT)</th></tr></thead>
+                        <tbody>
+                            @foreach (var f in Model.Fees)
+                            {
+                                <tr>
+                                    <td>@(f.Category == "" ? "-" : f.Category)</td>
+                                    <td><b>@f.Course</b></td>
+                                    <td>@(f.Amount?.ToString("#,0.##", inv) ?? "-")</td>
+                                    <td>@(f.LastDate.HasValue ? Day(f.LastDate.Value) : f.Amount == null ? "-" : "No last date")</td>
+                                    <td><span class="stu-pill @(f.State == "Open" ? "Full" : f.State == "Closed" ? "Cancelled" : "None")">@f.State</span></td>
+                                    <td>@f.Paid</td>
+                                    <td>@f.Collected.ToString("#,0.##", inv)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        }
+
+        if (Model.Payers.Count > 0)
+        {
+            <details class="stu-block" open="@(Model.Total == 0)">
+                <summary>Paid, but not admitted yet (@Model.Payers.Count)</summary>
+                <div class="stu-scroll">
+                    <table class="stu-table">
+                        <thead><tr><th>Name</th><th>Email</th><th>Course</th><th>Paid (BDT)</th><th>Date</th><th>What to do</th></tr></thead>
+                        <tbody>
+                            @foreach (var p in Model.Payers)
+                            {
+                                <tr>
+                                    <td><b>@p.Name</b></td>
+                                    <td>@p.Email</td>
+                                    <td>@p.Course</td>
+                                    <td>@p.Amount.ToString("#,0.##", inv)</td>
+                                    <td>@p.PaidAt.ToLocalTime().ToString("dd MMM yyyy", inv)</td>
+                                    <td>@(p.Note == "" ? "Open Admission and choose this name under \u201CAlready paid\u201D." : p.Note)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        }
+    }
+
+    @if (Model.Total == 0)
+    {
+        <div class="stu-none">@(q.View == "batch" ? "No course or batch found." : q.View == "exam" ? (Model.IsAdmin && q.Exam == null && string.IsNullOrEmpty(q.Q) ? "No exam here yet. Add one with the + button." : "No exam found.") : q.View != "attendance" || q.Here == "absent" ? "No student found." : Model.IsAdmin ? "No attendance is written here for this day yet. Add it with the + button." : "No attendance is written here for this day yet.")</div>
+    }
+    else if (q.View == "exam")
+    {
+        <partial name="ExamList" model="Model" />
+    }
+    else if (q.View == "attendance")
+    {
+        <partial name="_Attendance" model="Model" />
+    }
+    else if (q.View == "batch")
+    {
+        <div class="stu-scroll" tabindex="0" role="region" aria-label="Batches">
+            <div class="stu-list stu-batches">
+                <div class="stu-headrow">
+                    <span>No.</span><span>Category</span><span>Course</span><span>Batch</span><span>Teacher</span><span>Current</span><span>Former</span><span>Cancelled</span><span>Other</span><span>Seats</span><span>Action</span>
+                </div>
+                @for (int i = 0; i < Model.BatchRows.Count; i++)
+                {
+                    var b = Model.BatchRows[i];
+                    int no = (q.Page - 1) * q.Size + i + 1;
+                    bool full = b.Seats > 0 && b.Taken >= b.Seats;
+
+                    <div class="stu-row stu-brow" data-id="@b.Id" data-name="@b.Name" data-course="@b.CourseId" data-title="@b.Course">
+                        <span class="stu-no" style="background:@colors[(no - 1) % colors.Length]">@no</span>
+                        <span title="@b.Category">@(b.Category == "" ? "-" : b.Category)</span>
+                        <span class="stu-name" title="@b.Course">@b.Course</span>
+                        <span title="@b.Name">
+                            @if (b.Id > 0)
+                            {
+                                <b>@b.Name</b>
+                            }
+                            else
+                            {
+                                <span class="stu-pill None">@b.Name</span>
+                            }
+                        </span>
+                        <span title="@b.Teacher">@(b.Teacher == "" ? "-" : b.Teacher)</span>
+                        <span>@b.Current</span>
+                        <span>@b.Former</span>
+                        <span>@b.Cancelled</span>
+                        <span title="Students with a status you have added">@b.Other</span>
+                        <span class="@(full ? "stu-off" : "")" title="Seats of the whole course">@(b.Seats > 0 ? b.Taken + " of " + b.Seats : "No limit")</span>
+                        <span class="stu-acts">
+                            <a href="@baseUrl?view=course&course=@b.CourseId@(b.Id > 0 ? "&batch=" + b.Id : "")" data-nav class="icon-btn icon-view" title="See the students" aria-label="See the students of @b.Course @b.Name"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg></a>
+                        </span>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="stu-scroll" tabindex="0" role="region" aria-label="Students">
+            <div class="stu-list @(q.View == "payment" && Model.IsAdmin ? "pay" : "")">
+                <div class="stu-headrow">
+                    <span>No.</span><span>Student</span><span>Student ID</span><span>Category</span><span>Course</span><span>Batch</span><span>Teacher</span><span>Payment</span><span>Status</span><span>Admission</span><span>Cancelled</span><span>Action</span>
+                </div>
+                @foreach (var r in Model.Rows)
+                {
+                    string status = StudentType.Css(r.Status);
+                    string pay = StudentType.Css(r.Payment);
+
+                    <div class="stu-row" data-id="@r.Id" data-name="@r.Name" data-serial="@r.Serial" data-courses="@r.CoursesJson">
+                        <span class="stu-no" style="background:@colors[(r.Serial - 1) % colors.Length]">@r.Serial</span>
+                        <span class="stu-name" title="@r.Name">@r.Name</span>
+                        <span>@r.Code</span>
+                        <span title="@r.Category">@(r.Category == "" ? "-" : r.Category)</span>
+                        <span title="@r.Course">
+                            @r.Course@if (r.More > 0)
+                            {
+                                <span class="stu-more" title="@r.More more course(s)">+@r.More</span>
+                            }
+                        </span>
+                        <span title="@r.Batch">@(r.Batch == "" ? "-" : r.Batch)</span>
+                        <span title="@r.Teacher">@(r.Teacher == "" ? "-" : r.Teacher)</span>
+                        <span><span class="stu-pill @pay" title="@r.Payment">@r.Payment</span></span>
+                        <span><span class="stu-pill @status" title="@r.Status">@r.Status</span></span>
+                        <span>@Day(r.AdmittedOn)</span>
+                        <span class="@(r.CancelledOn.HasValue ? "stu-off" : "")">@(r.CancelledOn.HasValue ? Day(r.CancelledOn.Value) : "-")</span>
+                        <span class="stu-acts">
+                            <a href="@baseUrl?view=one&id=@r.Id" data-view-one class="icon-btn icon-view" title="See everything" aria-label="See @r.Name"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg></a>
+                            @if (Model.IsAdmin && r.Deleted)
+                            {
+                                <button type="button" class="icon-btn icon-restore" data-act="restore" title="Bring back" aria-label="Bring back @r.Name"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4.6 10A8 8 0 1 1 4 14" /></svg></button>
+                            }
+                            else if (Model.IsAdmin)
+                            {
+                                if (q.View == "payment")
+                                {
+                                    if (r.CanPay)
+                                    {
+                                        <button type="button" class="icon-btn icon-add taka" data-act="pay" title="Take the payment" aria-label="Take the payment of @r.Name">&#2547;</button>
+                                    }
+                                    else
+                                    {
+                                        <span class="gap"></span>
+                                    }
+                                }
+                                <a href="@baseUrl?view=form&id=@r.Id" data-nav class="icon-btn icon-edit" title="Edit" aria-label="Edit @r.Name"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z" /></svg></a>
+                                @if (r.CanCancel)
+                                {
+                                    <button type="button" class="icon-btn icon-archive" data-act="cancel" title="Cancel the admission" aria-label="Cancel the admission of @r.Name"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4" /><path d="M2 21c0-4 3-7 7-7M16 15l5 5M21 15l-5 5" /></svg></button>
+                                }
+                                else if (r.HasCancelled)
+                                {
+                                    <button type="button" class="icon-btn icon-add" data-act="again" title="Admit again" aria-label="Admit @r.Name again"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4" /><path d="M2 21c0-4 3-7 7-7M15 18l2 2 4-5" /></svg></button>
+                                }
+                                else
+                                {
+                                    <span class="gap"></span>
+                                }
+                                <button type="button" class="icon-btn icon-delete" data-act="delete" title="Delete" aria-label="Delete @r.Name"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg></button>
+                            }
+                        </span>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+
+    @if (Model.Total > 0)
+    {
+        <div class="stu-pager">
+            <span>Showing @from to @to of @Model.Total</span>
+            <nav class="n" aria-label="Pages">
+                @if (q.Page > 1)
+                {
+                    <a href="@PageUrl(1)" data-nav>First</a>
+                    <a href="@PageUrl(q.Page - 1)" data-nav rel="prev">Previous</a>
+                }
+                else
+                {
+                    <span class="off">First</span>
+                    <span class="off">Previous</span>
+                }
+                @for (int i = 0; i < numbers.Count; i++)
+                {
+                    if (i > 0 && numbers[i] - numbers[i - 1] > 1)
+                    {
+                        <span class="dots">&hellip;</span>
+                    }
+                    if (numbers[i] == q.Page)
+                    {
+                        <span class="on" aria-current="page">@numbers[i]</span>
+                    }
+                    else
+                    {
+                        <a href="@PageUrl(numbers[i])" data-nav aria-label="Page @numbers[i]">@numbers[i]</a>
+                    }
+                }
+                @if (q.Page < Model.Pages)
+                {
+                    <a href="@PageUrl(q.Page + 1)" data-nav rel="next">Next</a>
+                    <a href="@PageUrl(Model.Pages)" data-nav>Last</a>
+                }
+                else
+                {
+                    <span class="off">Next</span>
+                    <span class="off">Last</span>
+                }
+            </nav>
+            <label>
+                @(q.View == "batch" ? "Batches" : q.View == "exam" ? "Exams" : "Students") on a page
+                <select class="form-select form-select-sm d-inline-block ms-1" id="stuSize">
+                    @foreach (int n in new[] { 10, 25, 50, 100 })
+                    {
+                        <option value="@n" selected="@(n == q.Size)">@n</option>
+                    }
+                </select>
+            </label>
+        </div>
+    }
+</div>

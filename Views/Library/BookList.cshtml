@@ -1,0 +1,108 @@
+﻿@model ASPDOTNET.Models.LibraryVm
+@{
+    var c = System.Globalization.CultureInfo.InvariantCulture;
+    string[] colors = { "#1f51bd", "#15773a", "#6430c0", "#b0215f", "#0f6f67", "#a8440b" };
+    int no = Model.Pager.Skip;
+    string due = Model.Today.AddDays(14).ToString("yyyy-MM-dd", c);
+}
+<div data-title="Books" data-new-loans="@Model.NewLoans" data-new-requests="@Model.NewRequests" data-counts="@System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object> { ["state"] = Model.StateCounts })">
+    @if (Model.Books.Count == 0)
+    {
+        <div class="stu-none">@(Model.IsAdmin && Model.Query.State == null && string.IsNullOrEmpty(Model.Query.Q) && string.IsNullOrEmpty(Model.Query.Category) ? "No book yet. Add one with the + button." : "No book found.")</div>
+    }
+    else
+    {
+        <div class="stu-scroll" tabindex="0" role="region" aria-label="Books">
+            <div class="stu-list bo-books">
+                <div class="stu-headrow"><span>No.</span><span>Book</span><span>Writer</span><span>Category</span><span>Number</span><span>Shelf</span><span>Free copies</span><span>State</span><span>Action</span></div>
+                @foreach (var r in Model.Books)
+                {
+                    var b = r.Book;
+
+                    no++;
+                    <div class="stu-row" data-card data-name="@b.Title">
+                        <span class="stu-no" style="background:@colors[(no - 1) % colors.Length]">@no</span>
+                        <span class="stu-name" title="@b.Title@(b.Note == null ? "" : ": " + b.Note)">@b.Title</span>
+                        <span title="@b.Author">@(b.Author ?? "-")</span>
+                        <span title="@b.Category">@(b.Category ?? "-")</span>
+                        <span>@(b.Code ?? "-")</span>
+                        <span>@(b.Shelf ?? "-")</span>
+                        <span>@(b.Copies == 0 ? "-" : r.Free + " of " + b.Copies)</span>
+                        <span>
+                            @if (r.MineUntil != null)
+                            {
+                                <span class="stu-pill @(r.MineUntil < Model.Today ? "Cancelled" : "Own")">You have it, until @r.MineUntil.Value.ToString("dd MMM", c)</span>
+                            }
+                            else if (b.Copies == 0)
+                            {
+
+                                <span class="stu-pill Former">Only a file</span>
+                            }
+                            else if (r.Asked)
+                            {
+
+                                <span class="stu-pill Half">You asked for it</span>
+                            }
+                            else if (r.Free > 0)
+                            {
+
+                                <span class="stu-pill Full">On the shelf</span>
+                            }
+                            else
+                            {
+
+                                <span class="stu-pill Pending">All borrowed</span>
+                            }
+                        </span>
+                        <span class="stu-acts">
+                            <button type="button" class="icon-btn icon-view" data-show title="View" aria-label="View @b.Title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z" /></svg></button>
+                            @if (Model.IsAdmin)
+                            {
+                                <button type="button" class="icon-btn icon-edit" data-open="liForm" data-heading="Edit book" title="Edit" aria-label="Edit @b.Title"
+                                        data-fill="@System.Text.Json.JsonSerializer.Serialize(new { id = b.Id, title = b.Title, author = b.Author, category = b.Category, code = b.Code, shelf = b.Shelf, copies = b.Copies, note = b.Note, fileName = b.FileName })">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 00-4-4L4 16v4zM14 6l4 4" /></svg>
+                                </button>
+                                <button type="button" class="icon-btn icon-delete del" title="Delete" aria-label="Delete @b.Title"
+                                        data-ask="Delete the book &quot;@b.Title&quot;?@(b.StoredName == null ? "" : " Its file is deleted too.")" data-post="Delete" data-id="@b.Id" data-word="Delete">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" /></svg>
+                                </button>
+                                if (r.Free > 0)
+                                {
+                                    <button type="button" class="stu-mark in" data-open="liGive" data-about="@b.Title" data-people="People" data-fill="@System.Text.Json.JsonSerializer.Serialize(new { id = b.Id, dueOn = due })" aria-label="Give @b.Title">Give</button>
+                                }
+                                else
+                                {
+
+                                    <span class="gap wide"></span>
+                                }
+                            }
+                            else if (b.Copies > 0 && r.MineUntil == null && !r.Asked)
+                            {
+                                <button type="button" class="stu-mark in bo-ask" data-ask="Ask the library for the book &quot;@b.Title&quot;?@(r.Free == 0 ? " All copies are borrowed now, so you wait until one is back." : "")" data-post="Ask" data-id="@b.Id" data-word="Yes, I want it">Request</button>
+                            }
+                        </span>
+                        <div class="d-none" data-full>
+                            @if (b.Note != null)
+                            {
+                                <div class="text">@b.Note</div>
+                            }
+                            @if (b.StoredName != null)
+                            {
+                                <div class="file"><a href="@Url.Action("File", "Library", new { id = b.Id })" target="_blank" rel="noopener">@b.FileName</a> <a class="btn btn-sm btn-outline-primary py-0" href="@Url.Action("File", "Library", new { id = b.Id, download = true })">Download</a></div>
+                                <div data-doc="@Url.Action("File", "Library", new { id = b.Id })" data-name="@b.FileName"></div>
+                            }
+                            <div class="foot">
+                                <span>Writer: <b>@(b.Author ?? "-")</b></span>
+                                <span>Category: <b>@(b.Category ?? "-")</b></span>
+                                <span>Number: <b>@(b.Code ?? "-")</b></span>
+                                <span>Shelf: <b>@(b.Shelf ?? "-")</b></span>
+                                <span>Free copies: <b>@(b.Copies == 0 ? "only a file" : r.Free + " of " + b.Copies)</b></span>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    <partial name="BoardPager" model="Model.Pager" />
+</div>

@@ -1,0 +1,17 @@
+﻿@model ASPDOTNET.Models.StudentMainVm
+@if (Model.Notice != "")
+{
+    <div class="stu-none" data-title="Student">@Model.Notice</div>
+}
+else if (Model.Query.View == "one")
+{
+    <partial name="_One" model="Model" />
+}
+else if (Model.Query.View == "form")
+{
+    <partial name="_Form" model="Model" />
+}
+else
+{
+    <partial name="_List" model="Model" />
+}

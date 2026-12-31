@@ -1,0 +1,96 @@
+﻿@model ASPDOTNET.Models.StudentPresenceVm
+@{
+    var t = Model.Today;
+    var c = System.Globalization.CultureInfo.InvariantCulture;
+    string words = t.State switch
+    {
+        "Inside" => "Inside now, since " + StudentDayRow.Clock(t.Visits[^1].InAt),
+        "Left" => "Left at " + t.Out,
+        _ => "Not come today"
+    };
+}
+<div class="stu-now">
+    <span class="stu-pill @t.Css">@words</span>
+    <span>In: <b>@t.In</b></span>
+    <span>Out: <b>@(t.Inside ? "-" : t.Out)</b></span>
+    <span>Time inside: <b>@t.Stay</b></span>
+    <span class="rate">Last 30 days: <b>@(Model.Rate.Held == 0 ? "no class day yet" : Model.Rate.Came + " of " + Model.Rate.Held + " class days (" + Model.Rate.Percent + "%)")</b> <span class="stu-pill @Model.Rate.Css">@Model.Rate.Word</span></span>
+</div>
+<details class="stu-days" open="@Model.Open">
+    <summary>Attendance calendar</summary>
+    <div class="stu-calbox">
+        <div class="stu-cal">
+            <div class="top">
+                <button type="button" data-month="@Model.Before?.ToString("yyyy-MM", c)" disabled="@(Model.Before == null)" aria-label="Month before">&lsaquo;</button>
+                <b>@Model.Month.ToString("MMMM yyyy", c)</b>
+                <button type="button" data-month="@Model.After?.ToString("yyyy-MM", c)" disabled="@(Model.After == null)" aria-label="Next month">&rsaquo;</button>
+            </div>
+            <div class="grid">
+                @foreach (var n in new[] { "Su", "Mo", "Tu", "We", "Th", "Fr", "Sa" })
+                {
+                    <span class="wd">@n</span>
+                }
+                @for (int i = 0; i < (int)Model.Month.DayOfWeek; i++)
+                {
+                    <span></span>
+                }
+                @for (var d = Model.Month; d.Month == Model.Month.Month; d = d.AddDays(1))
+                {
+                    var row = Model.Days.FirstOrDefault(x => x.Date == d);
+                    string now = d == t.Date ? " today" : "";
+
+                    if (row == null)
+                    {
+                        <span class="d@(now)@(d > t.Date ? " later" : "")">@d.Day</span>
+                    }
+                    else
+                    {
+                        <button type="button" class="d @(row.State == "Left" ? "Full" : row.Css)@(now)" data-day="@d.ToString("yyyy-MM-dd", c)" title="@row.State@(row.Came ? ", In " + row.In + ", Out " + (row.Inside ? "-" : row.Out) : "")" aria-label="@d.ToString("dd MMM", c), @row.State">@d.Day</button>
+                    }
+                }
+            </div>
+            <div class="keys">
+                <span><i class="Full"></i>Came</span>
+                <span><i class="Cancelled"></i>Absent</span>
+                <span><i class="Half"></i>No Out</span>
+            </div>
+        </div>
+
+        <div class="stu-month">
+            <div class="mb-1">@Model.Month.ToString("MMMM", c): <b>@(Model.MonthRate.Held == 0 ? "no class day yet" : "came " + Model.MonthRate.Came + " of " + Model.MonthRate.Held + " class days (" + Model.MonthRate.Percent + "%)")</b></div>
+            @if (Model.Days.Count > 0)
+            {
+                <div class="stu-scroll">
+                    <table class="stu-table">
+                        <thead><tr><th>Day</th><th>State</th><th>In</th><th>Out</th><th>Time inside</th></tr></thead>
+                        <tbody>
+                            @foreach (var d in Model.Days)
+                            {
+                                <tr data-row="@d.Date.ToString("yyyy-MM-dd", c)">
+                                    <td><b>@d.Date.ToString("ddd, dd MMM yyyy", c)</b></td>
+                                    <td><span class="stu-pill @d.Css">@d.State</span></td>
+                                    @if (d.Visits.Count > 1)
+                                    {
+                                        <td>@string.Join(", ", d.Visits.Select(v => StudentDayRow.Clock(v.InAt)))</td>
+                                        <td>@string.Join(", ", d.Visits.Select(v => v.OutAt == null ? "-" : StudentDayRow.Clock(v.OutAt.Value)))</td>
+                                    }
+                                    else
+                                    {
+                                        <td>@d.In</td>
+                                        <td>@(d.Inside ? "-" : d.Out)</td>
+                                    }
+                                    <td>@d.Stay</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <div class="none">Nothing is written in this month.</div>
+            }
+        </div>
+    </div>
+</details>
+<div class="stu-stamp">Updated by itself, last at @DateTime.Now.ToString("hh:mm:ss tt", c)</div>

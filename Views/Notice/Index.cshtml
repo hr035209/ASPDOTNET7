@@ -1,0 +1,143 @@
+﻿@model ASPDOTNET.Models.NoticeVm
+@{
+    ViewData["Title"] = "Notice";
+    var q = Model.Query;
+    bool routine = q.View == "routine";
+    string today = Model.Today.ToString("yyyy-MM-dd");
+    string On(string view) => (routine ? "routine" : "notice") == view ? "" : "d-none";
+}
+
+<link rel="stylesheet" href="~/css/course-content.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/student.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/modern.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/board.css" asp-append-version="true" />
+
+<div class="crs-page stu" id="board" data-url="@Url.Action("Index", "Notice")" data-first="notice">
+    @Html.AntiForgeryToken()
+
+    <div class="crs-grid stu-grid">
+        <aside class="home-panel stu-side" aria-label="Options">
+            <div class="panel-head"><span aria-hidden="true">&#9776;</span> Options</div>
+            <nav class="panel-body" aria-label="Notice options">
+                <a href="@Url.Action("Index", "Notice")" data-nav data-view="notice" class="@(routine ? "" : "active")">Notices <span class="bo-new" data-new-of="notice"></span></a>
+                <a href="@Url.Action("Index", "Notice")?view=routine" data-nav data-view="routine" class="@(routine ? "active" : "")">Routine <span class="bo-new" data-new-of="routine"></span></a>
+            </nav>
+        </aside>
+
+        <section class="home-panel middle-panel">
+            <div class="panel-head"><span aria-hidden="true">&#10022;</span> <span id="boTitle">@(routine ? "Routine" : "Notices")</span></div>
+            <div class="panel-body">
+                <div class="middle-toolbar">
+                    <input type="search" class="home-search" data-key="q" value="@q.Q" maxlength="100" placeholder="Search title, text or course" aria-label="Search title, text or course" autocomplete="off" />
+                    <div class="toolbar-actions">
+                        <button type="button" class="icon-btn icon-pdf @On("routine")" data-in="routine" data-pdf="Routine" title="Download PDF" aria-label="Download the routine as PDF"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6M10 9h2" /></svg></button>
+                        <a href="#" class="icon-btn icon-csv @On("routine")" data-in="routine" data-xlsx title="Download Excel" aria-label="Download the routine as Excel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10M8 10l4 4 4-4M5 19h14" /></svg></a>
+                        @if (Model.IsAdmin)
+                        {
+                            <button type="button" class="icon-btn icon-add @On("notice")" data-in="notice" data-open="noForm" data-heading="Add notice" data-fill='{"id":0,"kind":"General","startsOn":"@today"}' title="Add a notice" aria-label="Add a notice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
+                            <button type="button" class="icon-btn icon-add @On("routine")" data-in="routine" data-open="noForm" data-heading="Add routine" data-fill='{"id":0,"kind":"Routine","startsOn":"@today"}' title="Add a routine" aria-label="Add a routine"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
+                        }
+                    </div>
+                </div>
+                <div class="act-picks" id="boPicks">
+                    <div class="sp @On("notice")" data-in="notice">
+                        <select data-pick="Kind" data-pick-width="140" data-key="kind">
+                            <option value="">All kinds</option>
+                            @foreach (var k in SiteNotice.Kinds)
+                            {
+                                <option value="@k" selected="@(q.Kind == k)">@k</option>
+                            }
+                        </select>
+                    </div>
+                    @if (Model.IsAdmin)
+                    {
+                        <div class="sp @On("notice")" data-in="notice">
+                            <select data-pick="State" data-pick-width="150" data-key="state">
+                                <option value="">All</option>
+                                @foreach (var k in new[] { "Running", "Scheduled", "Ended" })
+                                {
+                                    <option value="@k" selected="@(q.State == k)">@k</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="sp">
+                            <select data-pick="Course" data-pick-width="165" data-key="course">
+                                <option value="">All courses</option>
+                                @foreach (var o in Model.Courses)
+                                {
+                                    <option value="@o.Value" selected="@(q.Course.ToString() == o.Value)">@o.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="sp @On("routine")" data-in="routine">
+                            <select data-pick="Batch" data-pick-width="140" data-key="batch" data-child="course">
+                                <option value="">All batches</option>
+                                @foreach (var o in Model.Batches)
+                                {
+                                    <option value="@o.Value" data-parent="@o.Parent" selected="@(q.Batch.ToString() == o.Value)">@o.Name (@Model.Courses.FirstOrDefault(x => x.Value == o.Parent)?.Name)</option>
+                                }
+                            </select>
+                        </div>
+                    }
+                </div>
+
+                <div id="boMsg" class="alert d-none" role="status" aria-live="polite"></div>
+                <div id="boMain"><partial name="NoticeList" model="Model" /></div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<div class="modal fade" id="boShow" tabindex="-1" aria-labelledby="boShowTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable bo-show">
+        <div class="modal-content">
+            <div class="modal-header"><h2 class="modal-title h5" id="boShowTitle"></h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body bo-full"></div>
+        </div>
+    </div>
+</div>
+
+@if (Model.IsAdmin)
+{
+    <div class="modal fade" id="noForm" tabindex="-1" aria-labelledby="noFormTitle" aria-hidden="true">
+        <div class="modal-dialog bo-wide">
+            <form class="modal-content" data-save="Save" autocomplete="off">
+                <div class="modal-header"><h2 class="modal-title h5" id="noFormTitle">Notice</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+                <div class="modal-body">
+                    <input type="hidden" name="id" value="0" />
+                    <div class="row g-2">
+                        <div class="col-sm-8"><label class="form-label small mb-1" for="noTitle">Title</label><input type="text" class="form-control" id="noTitle" name="title" maxlength="150" required /></div>
+                        <div class="col-sm-4"><label class="form-label small mb-1" for="noKind">Kind</label><select class="form-select" id="noKind" name="kind">@foreach (var k in SiteNotice.Kinds.Append(SiteNotice.Routine)) {
+                            <option>@k</option>
+                        }
+                    </select></div>
+                    <div class="col-12"><label class="form-label small mb-1" for="noBody">Text</label><textarea class="form-control" id="noBody" name="body" rows="5" maxlength="4000"></textarea></div>
+                    <div class="col-sm-4"><label class="form-label small mb-1" for="noRole">Who sees it</label><select class="form-select" id="noRole" name="forRole"><option value="">Everybody</option><option value="Student">Students and guardians</option><option value="Teacher">Teachers</option></select></div>
+                    <div class="col-sm-4"><label class="form-label small mb-1" for="noCourse">Course</label><select class="form-select" id="noCourse" name="course"><option value="0">All courses</option>@foreach (var o in Model.Courses) {
+                        <option value="@o.Value">@o.Name</option>
+                    }
+                </select></div>
+                <div class="col-sm-4"><label class="form-label small mb-1" for="noBatch">Batch</label><select class="form-select" id="noBatch" name="batch" data-child="course"><option value="0">All batches</option>@foreach (var o in Model.Batches) {
+                    <option value="@o.Value" data-parent="@o.Parent">@o.Name</option>
+                }
+            </select></div>
+            <div class="col-sm-4"><label class="form-label small mb-1" for="noFrom">First day</label><input type="date" class="form-control" id="noFrom" name="startsOn" required /></div>
+            <div class="col-sm-4"><label class="form-label small mb-1" for="noTo">Last day (optional)</label><input type="date" class="form-control" id="noTo" name="endsOn" /></div>
+            <div class="col-sm-4 d-flex align-items-end"><div class="form-check mb-2"><input type="checkbox" class="form-check-input" id="noPin" name="pinned" value="true" /><label class="form-check-label" for="noPin">Keep above the others</label></div></div>
+            <div class="col-12"><label class="form-label small mb-1" for="noFile">File (optional: PDF, picture, Word ...)</label><input type="file" class="form-control" id="noFile" name="file" accept="@ASPDOTNET.Services.ContactFiles.Accept" /></div>
+            <div class="col-12 form-check ms-1 d-none" data-has-file><input type="checkbox" class="form-check-input" id="noNoFile" name="removeFile" value="true" /><label class="form-check-label" for="noNoFile">Remove the file <b data-file-name></b></label></div>
+        </div>
+        <div class="bo-err" aria-live="polite"></div>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Back</button><button type="submit" class="btn btn-primary">Save</button></div>
+</form>
+</div>
+</div>
+}
+
+@section Scripts {
+    <script src="~/js/pick-list.js" asp-append-version="true"></script>
+    <script src="~/js/payment-receipt.js" asp-append-version="true"></script>
+    <script src="~/js/doc-view.js" asp-append-version="true"></script>
+    <script src="~/js/board-page.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,419 @@
+﻿@model ASPDOTNET.Models.StudentMainVm
+@{
+    ViewData["Title"] = "Student";
+    var q = Model.Query;
+    bool isList = !Model.IsStudent && q.View != "one" && q.View != "form";
+
+    var menu = new List<(string Cap, string View, string Name)>
+    {
+        ("", "all", "All students"),
+        ("Lists", "category", "Category"), ("", "course", "Course"), ("", "batch", "Batch"), ("", "payment", "Payment"), ("", "teacher", "Teacher"), ("", "status", "Status"),
+        ("Every day", "attendance", "Attendance"), ("", "exam", "Exams and results")
+    };
+
+    if (Model.IsAdmin) menu.Add(("Changes", "form", "Admission"));
+
+    var statuses = new List<string> { "Current", "Former", "Cancelled" };
+    if (Model.IsAdmin) statuses.Add("Deleted");
+}
+
+<link rel="stylesheet" href="~/css/course-content.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/student.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/modern.css" asp-append-version="true" />
+
+<div class="crs-page stu" id="stu" data-url="@Url.Action("Index", "Student")" data-upload="@Url.Action("Upload", "Media")">
+    @Html.AntiForgeryToken()
+
+    <div class="crs-grid stu-grid @(Model.IsStudent ? "one" : "")">
+        @if (!Model.IsStudent)
+        {
+            <aside class="home-panel stu-side" aria-label="Options">
+                <div class="panel-head"><span aria-hidden="true">&#9776;</span> Options</div>
+                <nav class="panel-body" id="stuMenu" aria-label="Student options">
+                    @foreach (var m in menu)
+                    {
+                        if (m.Cap != "")
+                        {
+                            <div class="cap">@m.Cap</div>
+                        }
+                        <a href="@Url.Action("Index", "Student")@(m.View == "all" ? "" : "?view=" + m.View)" data-view="@m.View" class="@(q.View == m.View && !(m.View == "form" && q.Id > 0) ? "active" : "")">@m.Name</a>
+                    }
+                </nav>
+            </aside>
+        }
+
+        <section class="home-panel middle-panel">
+            <div class="panel-head"><span aria-hidden="true">&#10022;</span> <span id="stuTitle">Student</span></div>
+            <div class="panel-body">
+                @if (!Model.IsStudent)
+                {
+                    <div id="stuTools" class="@(isList ? "" : "d-none")">
+                        <div class="middle-toolbar">
+                            <input type="search" id="stuSearch" class="home-search" value="@q.Q" maxlength="100" placeholder="Search name, student ID, phone, course, batch or teacher" aria-label="Search students" autocomplete="off" />
+                            @if (Model.IsAdmin)
+                            {
+                                <div class="toolbar-actions">
+                                    @* delete and edit: only on the Batch page *@
+                                    <button type="button" id="stuDelete" class="icon-btn icon-delete d-none" title="Delete a batch" aria-label="Delete a batch">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>
+                                    </button>
+                                    <button type="button" id="stuEdit" class="icon-btn icon-edit d-none" title="Edit a batch" aria-label="Edit a batch">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z" /></svg>
+                                    </button>
+                                    @* the Attendance list as a file: all pages of what is chosen *@
+                                    <button type="button" id="stuPdf" class="icon-btn icon-pdf d-none" title="Download PDF" aria-label="Download the attendance as PDF">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6M10 9h2" /></svg>
+                                    </button>
+                                    <a id="stuXlsx" href="@Url.Action("AttendanceExcel", "Student")" class="icon-btn icon-csv d-none" title="Download Excel" aria-label="Download the attendance as Excel">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10M8 10l4 4 4-4M5 19h14" /></svg>
+                                    </a>
+                                    @* Batch: a new batch, Payment: a new payment type, Status: a new status type (student-page.js shows it only there) *@
+                                    <button type="button" id="stuAdd" class="icon-btn icon-add d-none">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                                    </button>
+                                </div>
+                            }
+                        </div>
+
+                        <div class="act-picks" id="stuPicks">
+                            <div class="sp" data-in="category batch">
+                                <span class="sp-l">Category name</span>
+                                <select data-pick="Category" data-pick-width="150" data-key="cat">
+                                    <option value="">All categories</option>
+                                    @foreach (var c in Model.Categories)
+                                    {
+                                        <option value="@c.Value" selected="@(q.Cat.ToString() == c.Value)">@c.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="sp" data-in="all category course batch payment teacher status attendance exam">
+                                <span class="sp-l">Course name</span>
+                                <select data-pick="Course" data-pick-width="165" data-key="course">
+                                    <option value="">All courses</option>
+                                    @foreach (var c in Model.CourseOptions)
+                                    {
+                                        <option value="@c.Value" data-parent="@c.Parent" selected="@(q.Course.ToString() == c.Value)">@c.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="sp" data-in="all category course batch payment teacher status attendance exam">
+                                <span class="sp-l">Batch</span>
+                                <select data-pick="Batch" data-pick-width="140" data-key="batch">
+                                    <option value="">All batches</option>
+                                    @foreach (var b in Model.Batches)
+                                    {
+                                        <option value="@b.Value" data-parent="@b.Parent" data-plain="@b.Name" selected="@(q.Batch.ToString() == b.Value)">@b.Name (@Model.CourseOptions.FirstOrDefault(c => c.Value == b.Parent)?.Name)</option>
+                                    }
+                                </select>
+                            </div>
+                            @if (Model.IsAdmin)
+                            {
+                                <span class="stu-batch d-none" id="stuBatch">
+                                    <button type="button" data-batch-edit title="Rename" aria-label="Rename">&#9998;</button>
+                                    <button type="button" data-batch-del title="Delete" aria-label="Delete">&#10005;</button>
+                                </span>
+                            }
+                            <div class="sp" data-in="course batch payment teacher status attendance exam">
+                                <span class="sp-l">Teacher</span>
+                                <select data-pick="Teacher" data-pick-width="150" data-key="teacher">
+                                    <option value="">All teachers</option>
+                                    @foreach (var t in Model.Teachers)
+                                    {
+                                        <option value="@t.Value" selected="@(q.Teacher.ToString() == t.Value)">@t.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="sp" data-in="all course payment teacher status">
+                                <select data-pick="Payment" data-pick-width="145" data-key="pay">
+                                    <option value="">All payments</option>
+                                    @foreach (var p in new[] { "Full", "Half", "Pending", "None" })
+                                    {
+                                        <option value="@p" selected="@(q.Pay == p)">@(p == "None" ? "No fee" : p)</option>
+                                    }
+                                    @foreach (var t in Model.Types.Where(t => t.Kind == "pay"))
+                                    {
+                                        <option value="@t.Name" data-type="@t.Id" selected="@(q.Pay == t.Name)">@t.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="sp" data-in="all course payment teacher status">
+                                <select data-pick="Status" data-pick-width="130" data-key="status">
+                                    <option value="">All status</option>
+                                    @foreach (var s in statuses)
+                                    {
+                                        <option value="@s" selected="@(q.Status == s)">@s</option>
+                                    }
+                                    @foreach (var t in Model.Types.Where(t => t.Kind == "status"))
+                                    {
+                                        <option value="@t.Name" data-type="@t.Id" selected="@(q.Status == t.Name)">@t.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="sp" data-in="all course payment teacher status">
+                                <select data-pick="Year" data-pick-width="115" data-key="year">
+                                    <option value="">All years</option>
+                                    @foreach (var y in Model.Years)
+                                    {
+                                        <option value="@y" selected="@(q.Year == y)">@y</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="sp" data-in="all course payment teacher status">
+                                <select data-pick="Sort" data-pick-width="115" data-key="sort">
+                                    <option value="">Serial number</option>
+                                    <option value="name" selected="@(q.Sort == "name")">Name A to Z</option>
+                                    <option value="new" selected="@(q.Sort == "new")">Newest first</option>
+                                    <option value="old" selected="@(q.Sort == "old")">Oldest first</option>
+                                </select>
+                            </div>
+                            <div class="sp" data-in="exam">
+                                <select data-pick="Result" data-pick-width="160" data-key="exam">
+                                    <option value="">All exams</option>
+                                    @foreach (var x in new[] { "Upcoming", "Pending", "Unpublished", "Published" })
+                                    {
+                                        <option value="@x" selected="@(q.Exam == x)">@x</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="sp" data-in="attendance">
+                                <select data-pick="Presence" data-pick-width="165" data-key="here">
+                                    <option value="">All written</option>
+                                    @foreach (var h in new[] { ("in", "Inside"), ("left", "Left"), ("absent", "Not come") })
+                                    {
+                                        <option value="@h.Item1" selected="@(q.Here == h.Item1)">@h.Item2</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="sp @(q.View == "attendance" ? "" : "d-none")">
+                                <input type="date" id="stuDay" class="form-control stu-day" max="@DateTime.Now.ToString("yyyy-MM-dd")" value="@((q.Day ?? DateOnly.FromDateTime(DateTime.Now)).ToString("yyyy-MM-dd"))" aria-label="Day" />
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-primary stu-clear d-none" id="stuClear">Clear</button>
+                        </div>
+                    </div>
+                }
+
+                <div id="stuMsg" class="alert d-none py-2" role="status" aria-live="polite"></div>
+                <div id="stuMain" aria-live="off">
+                    <partial name="_Main" model="Model" />
+                </div>
+            </div>
+        </section>
+    </div>
+
+    @if (!Model.IsStudent)
+    {
+        <div class="modal fade stu-view" id="stuView" tabindex="-1" aria-labelledby="stuViewTitle" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h2 class="modal-title h5" id="stuViewTitle">Student profile</h2>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body"></div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@if (!Model.IsStudent)
+{
+    @* the marks of one exam (Admin and Teacher) *@
+    <div class="modal fade" id="exMarks" tabindex="-1" data-bs-backdrop="static" aria-labelledby="exMarksTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-scrollable" style="max-width:940px">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="exMarksTitle">Marks</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" id="exMarksBody"></div>
+                <div class="modal-footer">
+                    <div id="exMarksErr" class="text-danger me-auto fw-semibold" aria-live="polite"></div>
+                    <button type="button" class="btn btn-outline-danger d-none" id="exMarksPdf">PDF</button>
+                    <a class="btn btn-outline-success d-none" id="exMarksXlsx" href="#">Excel</a>
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-primary d-none" id="exMarksSave">Save marks</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (Model.IsAdmin)
+{
+    <div class="modal fade" id="exForm" tabindex="-1" aria-labelledby="exFormTitle" aria-hidden="true">
+        <div class="modal-dialog" style="max-width:640px">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="exFormTitle"></h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label small mb-1" for="exTitle">Name of the exam</label>
+                    <input type="text" class="form-control mb-2" id="exTitle" maxlength="100" placeholder="For example Monthly test 1" autocomplete="off" />
+                    <div class="row g-2">
+                        <div class="col-sm-4"><label class="form-label small mb-1" for="exCat">Category</label><select class="form-select" id="exCat"></select></div>
+                        <div class="col-sm-4"><label class="form-label small mb-1" for="exCourse">Course</label><select class="form-select" id="exCourse"></select></div>
+                        <div class="col-sm-4"><label class="form-label small mb-1" for="exBatch">Batch</label><select class="form-select" id="exBatch"></select></div>
+                        <div class="col-sm-4"><label class="form-label small mb-1" for="exDay">Date</label><input type="date" class="form-control" id="exDay" /></div>
+                        <div class="col-sm-4"><label class="form-label small mb-1" for="exStart">Time (optional)</label><input type="time" class="form-control" id="exStart" /></div>
+                        <div class="col-sm-4"><label class="form-label small mb-1" for="exFull">Full marks</label><input type="text" class="form-control" id="exFull" inputmode="decimal" maxlength="7" /></div>
+                    </div>
+                    <div id="exFormErr" class="text-danger small mt-2" aria-live="polite"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Back</button>
+                    <button type="button" class="btn btn-primary" id="exFormGo">Save</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @* the attendance of a day, written by hand: many students at once (add) or the times of one row (edit) *@
+    <div class="modal fade" id="stuTimes" tabindex="-1" aria-labelledby="stuTimesTitle" aria-hidden="true">
+        <div class="modal-dialog" style="max-width:680px">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="stuTimesTitle"></h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p id="stuTimesText" class="mb-2 fw-semibold"></p>
+                    <div id="stuTimesPick">
+                        <div class="row g-2 mb-2">
+                            <div class="col-sm-4"><label class="form-label small mb-1" for="stuTimesCat">Category</label><select class="form-select" id="stuTimesCat"></select></div>
+                            <div class="col-sm-4"><label class="form-label small mb-1" for="stuTimesCourse">Course</label><select class="form-select" id="stuTimesCourse"></select></div>
+                            <div class="col-sm-4"><label class="form-label small mb-1" for="stuTimesBatch">Batch</label><select class="form-select" id="stuTimesBatch"></select></div>
+                        </div>
+                        <label class="form-label small mb-1" for="stuTimesFind">Students</label>
+                        <input type="search" class="form-control mb-2" id="stuTimesFind" maxlength="60" placeholder="Type a name or student ID" autocomplete="off" />
+                        <div class="form-check mb-1">
+                            <input type="checkbox" class="form-check-input" id="stuTimesAll" />
+                            <label class="form-check-label" for="stuTimesAll">Tick everybody shown here</label>
+                            <b class="float-end" id="stuTimesCount"></b>
+                        </div>
+                        <div class="stu-find mb-3" id="stuTimesList"></div>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6"><label class="form-label small mb-1" for="stuTimesIn">In</label><input type="time" class="form-control" id="stuTimesIn" /></div>
+                        <div class="col-6"><label class="form-label small mb-1" for="stuTimesOut">Out</label><input type="time" class="form-control" id="stuTimesOut" /></div>
+                    </div>
+                    <p class="small mt-2 mb-0">Leave Out empty while the student is still inside.</p>
+                    <div id="stuTimesErr" class="text-danger small mt-2" aria-live="polite"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Back</button>
+                    <button type="button" class="btn btn-primary" id="stuTimesGo">Save</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="stuAsk" tabindex="-1" aria-labelledby="stuAskTitle" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="stuAskTitle"></h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p id="stuAskText" class="mb-2"></p>
+                    <div id="stuAskCourses" class="mb-2"></div>
+                    <div id="stuAskPay" class="d-none">
+                        <label class="form-label small mb-1" for="stuAskMethod">How was the money given?</label>
+                        <select class="form-select mb-2" id="stuAskMethod">
+                            <option>Cash</option>
+                            <option>bKash</option>
+                            <option>Nagad</option>
+                            <option>Rocket</option>
+                            <option>Upay</option>
+                            <option>Card</option>
+                            <option>Net banking</option>
+                        </select>
+                        <label class="form-label small mb-1" for="stuAskNote">Transaction ID or note (optional)</label>
+                        <input type="text" class="form-control" id="stuAskNote" maxlength="200" />
+                    </div>
+                    <div id="stuAskCancel" class="d-none">
+                        <label class="form-label small mb-1" for="stuAskOn">Cancel date</label>
+                        <input type="date" class="form-control mb-2" id="stuAskOn" />
+                        <label class="form-label small mb-1" for="stuAskWhy">Reason (optional)</label>
+                        <input type="text" class="form-control" id="stuAskWhy" maxlength="300" />
+                    </div>
+                    @* the batches by category and course, to choose the one to edit *@
+                    <div id="stuAskFind" class="d-none">
+                        <div class="row g-2 mb-2">
+                            <div class="col-sm-6">
+                                <label class="form-label small mb-1" for="stuAskCat">Category</label>
+                                <select class="form-select" id="stuAskCat"></select>
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label small mb-1" for="stuAskOf">Course</label>
+                                <select class="form-select" id="stuAskOf"></select>
+                            </div>
+                        </div>
+                        <div class="small fw-semibold mb-1">Batches</div>
+                        <div class="stu-find mb-2" id="stuAskList" role="radiogroup" aria-label="Batches"></div>
+                    </div>
+                    <div id="stuAskName" class="d-none">
+                        <div id="stuAskCourseBox">
+                            <label class="form-label small mb-1" for="stuAskCourse">Course</label>
+                            <select class="form-select mb-2" id="stuAskCourse">
+                                <option value="">Choose a course</option>
+                                @foreach (var c in Model.CourseOptions.Where(c => c.Count == 0))
+                                {
+                                    <option value="@c.Value">@c.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <label class="form-label small mb-1" for="stuAskBatch" id="stuAskLabel">Name</label>
+                        <input type="text" class="form-control" id="stuAskBatch" maxlength="60" />
+                    </div>
+                    <div id="stuAskErr" class="text-danger fw-semibold mt-2" aria-live="polite"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Back</button>
+                    <button type="button" class="btn btn-primary" id="stuAskGo"></button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="stuLogin" tabindex="-1" data-bs-backdrop="static" aria-labelledby="stuLoginTitle" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header"><h2 class="modal-title h5" id="stuLoginTitle">Login of the student and the guardian</h2></div>
+                <div class="modal-body">
+                    <div class="stu-slip">
+                        <div>Name: <span id="slName"></span></div>
+                        <div>Serial: <span id="slSerial"></span></div>
+                        <div>User ID: <b id="slCode"></b></div>
+                        <div>First password: <b id="slPass"></b></div>
+                    </div>
+                    <p class="mt-3 mb-0 fw-semibold">Write it down or copy it now. The password is shown only once. A new one is chosen at the first login.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-primary" id="slCopy">Copy</button>
+                    <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Done</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    @if (!Model.IsStudent)
+    {
+        <script src="~/js/pick-list.js" asp-append-version="true"></script>
+        <script src="~/js/student-page.js" asp-append-version="true"></script>
+    }
+    @if (Model.IsAdmin)
+    {
+        <script src="~/js/student-admin.js" asp-append-version="true"></script>
+    }
+    <script src="~/js/student-live.js" asp-append-version="true"></script>
+    @if (!Model.IsStudent)
+    {
+        <script src="~/js/payment-receipt.js" asp-append-version="true"></script>
+        <script src="~/js/student-exam.js" asp-append-version="true"></script>
+    }
+}

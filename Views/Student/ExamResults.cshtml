@@ -1,0 +1,56 @@
+﻿@model List<ASPDOTNET.Models.StudentResultRow>
+@{
+    var c = System.Globalization.CultureInfo.InvariantCulture;
+    var done = Model.Where(r => r.Mark != null).ToList();
+    decimal all = done.Count == 0 ? 0 : done.Average(r => 100 * r.Mark!.Value / r.FullMarks);
+    var next = Model.FirstOrDefault(r => r.State == "Upcoming");
+}
+@if (Model.Count == 0)
+{
+    <div>No exam yet.</div>
+}
+else
+{
+    <div class="stu-now mb-2">
+        @if (next != null)
+        {
+            <span>Next exam: <b>@next.Title, @next.Day.ToString("ddd, dd MMM yyyy", c)@(next.StartAt == null ? "" : ", " + next.StartAt.Value.ToString("hh:mm tt", c))</b></span>
+        }
+        @if (done.Count > 0)
+        {
+            string word = StudentGrade.Word(all, 100);
+
+            <span>Average of @done.Count result@(done.Count == 1 ? "" : "s"): <b>@StudentGrade.Percent(all, 100)%</b> <span class="stu-pill @StudentGrade.Css(word)">@word</span></span>
+        }
+    </div>
+    <div class="stu-scroll ex-own">
+        <table class="stu-table">
+            <thead><tr><th>Exam</th><th>Course</th><th>Date</th><th>State</th><th>Mark</th><th>Percent</th><th>Result</th><th>Class average</th><th>Highest</th></tr></thead>
+            <tbody>
+                @foreach (var r in Model)
+                {
+                    string word = !r.Written ? "" : r.Mark == null ? "Absent" : StudentGrade.Word(r.Mark.Value, r.FullMarks);
+
+                    <tr>
+                        <td><b>@r.Title</b></td>
+                        <td>@r.Course</td>
+                        <td>@r.Day.ToString("dd MMM yyyy", c)@(r.StartAt == null ? "" : ", " + r.StartAt.Value.ToString("hh:mm tt", c))</td>
+                        <td><span class="stu-pill @(r.State == "Published" ? "Full" : r.State == "Waiting" ? "Pending" : "Former")">@(r.State == "Waiting" ? "Not published yet" : r.State)</span></td>
+                        <td>@(r.Mark == null ? (r.State == "Published" ? "-" : "Full marks " + StudentGrade.Text(r.FullMarks)) : StudentGrade.Text(r.Mark.Value) + " of " + StudentGrade.Text(r.FullMarks))</td>
+                        <td>@(r.Mark == null ? "-" : StudentGrade.Percent(r.Mark.Value, r.FullMarks) + "%")</td>
+                        <td>@if (word != "") {
+                            <span class="stu-pill @StudentGrade.Css(word)">@word</span>
+                        } else
+                        {
+
+                            @("-")
+                        }
+                    </td>
+                    <td>@(r.Average == null ? "-" : r.Average + "%")</td>
+                    <td>@(r.Highest == null ? "-" : StudentGrade.Text(r.Highest.Value))</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+}

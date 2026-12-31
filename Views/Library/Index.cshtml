@@ -1,0 +1,318 @@
+﻿@model ASPDOTNET.Models.LibraryVm
+@{
+    ViewData["Title"] = "Library";
+    var q = Model.Query;
+    bool loans = q.View == "loans", stats = q.View == "stats", asks = q.View == "requests";
+    string On(string views) => views.Split(' ').Contains(q.View) ? "" : "d-none";
+}
+
+<link rel="stylesheet" href="~/css/course-content.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/student.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/modern.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/board.css" asp-append-version="true" />
+
+<div class="crs-page stu" id="board" data-url="@Url.Action("Index", "Library")" data-first="books">
+    @Html.AntiForgeryToken()
+
+    <div class="crs-grid stu-grid">
+        <aside class="home-panel stu-side" aria-label="Options">
+            <div class="panel-head"><span aria-hidden="true">&#9776;</span> Options</div>
+            <nav class="panel-body" aria-label="Library options">
+                <a href="@Url.Action("Index", "Library")" data-nav data-view="books" class="@(loans || stats || asks ? "" : "active")">Books</a>
+                <a href="@Url.Action("Index", "Library")?view=loans" data-nav data-view="loans" class="@(loans ? "active" : "")">@(Model.IsAdmin ? "Borrowed books" : "My books") <span class="bo-new" data-new-of="loans">@(Model.NewLoans > 0 ? Model.NewLoans : "")</span></a>
+                <a href="@Url.Action("Index", "Library")?view=requests" data-nav data-view="requests" class="@(asks ? "active" : "")">@(Model.IsAdmin ? "Requests" : "My requests") <span class="bo-new" data-new-of="requests">@(Model.NewRequests > 0 ? Model.NewRequests : "")</span></a>
+                @if (Model.IsAdmin)
+                {
+                    <a href="@Url.Action("Index", "Library")?view=stats" data-nav data-view="stats" class="@(stats ? "active" : "")">Statistics</a>
+                }
+            </nav>
+        </aside>
+
+        <section class="home-panel middle-panel">
+            <div class="panel-head"><span aria-hidden="true">&#10022;</span> <span id="boTitle">@(stats ? "Statistics" : asks ? "Requests" : loans ? "Borrowed books" : "Books")</span></div>
+            <div class="panel-body">
+                <div class="middle-toolbar">
+                    <input type="search" class="home-search @On("books loans requests")" data-in="books loans requests" data-key="q" value="@q.Q" maxlength="100" placeholder="@(Model.IsAdmin ? "Search book, writer, number, shelf or borrower" : "Search book, writer, number or shelf")" aria-label="Search in the library" autocomplete="off" />
+                    @if (Model.IsAdmin)
+                    {
+                        <div class="act-picks mb-0 @On("stats")" data-in="stats">
+                            <div class="sp">
+                                <select data-pick="Time" data-pick-width="170" data-key="months">
+                                    <option value="">Last 6 months</option>
+                                    <option value="12" selected="@(q.Months == 12)">Last 12 months</option>
+                                    <option value="24" selected="@(q.Months == 24)">Last 24 months</option>
+                                </select>
+                            </div>
+                        </div>
+                    }
+                    <div class="toolbar-actions ms-auto">
+                        <button type="button" class="icon-btn icon-pdf" data-pdf="Library" title="Download PDF" aria-label="Download the list as PDF"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6M10 9h2" /></svg></button>
+                        <a href="#" class="icon-btn icon-csv" data-xlsx title="Download Excel" aria-label="Download the list as Excel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10M8 10l4 4 4-4M5 19h14" /></svg></a>
+                        @if (Model.IsAdmin)
+                        {
+                            <button type="button" class="icon-btn icon-add @On("books")" data-in="books" data-open="liForm" data-heading="Add book" data-fill='{"id":0,"copies":1}' title="Add a book" aria-label="Add a book"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
+                            <button type="button" class="icon-btn icon-add @On("loans")" data-in="loans" data-open="liBorrow" data-fill='{"dueOn":"@Model.Today.AddDays(14).ToString("yyyy-MM-dd")"}' title="Give a book" aria-label="Give a book"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
+                            <button type="button" class="icon-btn icon-add @On("requests")" data-in="requests" data-open="liAsk" data-fill="{}" title="Add a request" aria-label="Add a request"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
+                        }
+                    </div>
+                </div>
+                <div class="act-picks" id="boPicks">
+                    <div class="sp @On("books")" data-in="books">
+                        <select data-pick="Category" data-pick-width="165" data-key="category">
+                            <option value="">All categories</option>
+                            @foreach (var x in Model.Categories)
+                            {
+                                <option value="@x" selected="@(q.Category == x)">@x</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="sp @On("books")" data-in="books">
+                        <select data-pick="State" data-pick-width="175" data-key="state" data-count="state">
+                            <option value="">All books</option>
+                            <option value="free" selected="@(q.State == "free")">On the shelf</option>
+                            <option value="out" selected="@(q.State == "out")">All borrowed</option>
+                            <option value="file" selected="@(q.State == "file")">With a file</option>
+                        </select>
+                    </div>
+                    <div class="sp @On("loans")" data-in="loans">
+                        <select data-pick="State" data-pick-width="160" data-key="state" data-count="loan">
+                            <option value="">All</option>
+                            @foreach (var x in new[] { "Borrowed", "Late", "Returned" })
+                            {
+                                <option value="@x" selected="@(q.State == x)">@x</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="sp @On("requests")" data-in="requests">
+                        <select data-pick="State" data-pick-width="160" data-key="state" data-count="request">
+                            <option value="">All</option>
+                            @foreach (var x in LibraryRequest.States)
+                            {
+                                <option value="@x" selected="@(q.State == x)">@x</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                @foreach (var x in Model.BringBack)
+                {
+                    int days = x.Loan.DueOn.DayNumber - Model.Today.DayNumber;
+
+                    <div class="bo-bring @(days < 0 ? "late" : "")" role="status">@(days < 0 ? "Late: bring back" : "Please bring back") <b>@x.Title</b>, last day <b>@x.Loan.DueOn.ToString("dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture)</b> (@(days < 0 ? -days + (days == -1 ? " day" : " days") + " late" : days == 0 ? "today" : days == 1 ? "tomorrow" : "in " + days + " days")).</div>
+                }
+
+                <div id="boMsg" class="alert d-none" role="status" aria-live="polite"></div>
+                <div id="boMain"><partial name="@(stats ? "StatsView" : asks ? "RequestList" : loans ? "LoanList" : "BookList")" model="Model" /></div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<div class="modal fade" id="boShow" tabindex="-1" aria-labelledby="boShowTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable bo-show">
+        <div class="modal-content">
+            <div class="modal-header"><h2 class="modal-title h5" id="boShowTitle"></h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body bo-full"></div>
+        </div>
+    </div>
+</div>
+
+@if (Model.IsAdmin)
+{
+    <div class="modal fade" id="liForm" tabindex="-1" aria-labelledby="liFormTitle" aria-hidden="true">
+        <div class="modal-dialog bo-wide">
+            <form class="modal-content" data-save="Save" autocomplete="off">
+                <div class="modal-header"><h2 class="modal-title h5" id="liFormTitle">Book</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+                <div class="modal-body">
+                    <input type="hidden" name="id" value="0" />
+                    <div class="row g-2">
+                        <div class="col-sm-7"><label class="form-label small mb-1" for="liTitle">Name of the book</label><input type="text" class="form-control" id="liTitle" name="title" maxlength="200" required /></div>
+                        <div class="col-sm-5"><label class="form-label small mb-1" for="liAuthor">Writer</label><input type="text" class="form-control" id="liAuthor" name="author" maxlength="150" /></div>
+                        <div class="col-sm-4"><label class="form-label small mb-1" for="liCat">Category</label><input type="text" class="form-control" id="liCat" name="category" maxlength="60" list="liCats" placeholder="Type or choose" /><datalist id="liCats">@foreach (var x in Model.Categories) {
+                            <option>@x</option>
+                        }
+                    </datalist></div>
+                    <div class="col-sm-3"><label class="form-label small mb-1" for="liCode">Number (ISBN or own)</label><input type="text" class="form-control" id="liCode" name="code" maxlength="30" /></div>
+                    <div class="col-sm-3"><label class="form-label small mb-1" for="liShelf">Shelf</label><input type="text" class="form-control" id="liShelf" name="shelf" maxlength="30" /></div>
+                    <div class="col-sm-2"><label class="form-label small mb-1" for="liCopies">Copies</label><input type="number" class="form-control" id="liCopies" name="copies" min="0" max="10000" required /></div>
+                    <div class="col-12"><label class="form-label small mb-1" for="liNote">Note (optional)</label><textarea class="form-control" id="liNote" name="note" rows="2" maxlength="500"></textarea></div>
+                    <div class="col-12"><label class="form-label small mb-1" for="liFile">File to read here (optional, up to 50 MB). Add only books that you are allowed to share.</label><input type="file" class="form-control" id="liFile" name="file" accept="@ASPDOTNET.Services.ContactFiles.Accept" /></div>
+                    <div class="col-12 form-check ms-1 d-none" data-has-file><input type="checkbox" class="form-check-input" id="liNoFile" name="removeFile" value="true" /><label class="form-check-label" for="liNoFile">Remove the file <b data-file-name></b></label></div>
+                </div>
+                <div class="bo-err" aria-live="polite"></div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Back</button><button type="submit" class="btn btn-primary">Save</button></div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="liGive" tabindex="-1" aria-labelledby="liGiveTitle" aria-hidden="true">
+    <div class="modal-dialog">
+        <form class="modal-content" data-save="Give" autocomplete="off">
+            <div class="modal-header"><h2 class="modal-title h5" id="liGiveTitle">Give a book</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body">
+                <input type="hidden" name="id" />
+                <p class="fw-semibold mb-2" data-about-text></p>
+                <div data-choose="People" data-name="person" data-empty="There is nobody to choose yet.">
+                    <label class="form-label small mb-1" for="liFind">Who gets it</label>
+                    <input type="search" class="form-control mb-2" id="liFind" data-find placeholder="Type a name or a Student ID" />
+                    <div class="stu-find mb-3" data-list></div>
+                </div>
+                <label class="form-label small mb-1" for="liDue">Last day</label><input type="date" class="form-control" id="liDue" name="dueOn" min="@Model.Today.ToString("yyyy-MM-dd")" required />
+                <div class="bo-err" aria-live="polite"></div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Back</button><button type="submit" class="btn btn-primary">Give</button></div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="liBorrow" tabindex="-1" aria-labelledby="liBorrowTitle" aria-hidden="true">
+    <div class="modal-dialog bo-wide">
+        <form class="modal-content" data-save="Give" autocomplete="off">
+            <div class="modal-header"><h2 class="modal-title h5" id="liBorrowTitle">Give a book</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <div data-choose="FreeBooks" data-name="id" data-empty="No book is on the shelf. Add one in Books.">
+                            <label class="form-label small mb-1" for="liFindBook">Book</label>
+                            <input type="search" class="form-control mb-2" id="liFindBook" data-find placeholder="Type a book, writer or number" />
+                            <div class="stu-find mb-3" data-list></div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div data-choose="People" data-name="person" data-empty="There is nobody to choose yet.">
+                            <label class="form-label small mb-1" for="liFindWho">Who gets it</label>
+                            <input type="search" class="form-control mb-2" id="liFindWho" data-find placeholder="Type a name or a Student ID" />
+                            <div class="stu-find mb-3" data-list></div>
+                        </div>
+                    </div>
+                </div>
+                <label class="form-label small mb-1" for="liDueOn">Last day</label><input type="date" class="form-control" id="liDueOn" name="dueOn" min="@Model.Today.ToString("yyyy-MM-dd")" required />
+                <div class="bo-err" aria-live="polite"></div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Back</button><button type="submit" class="btn btn-primary">Give</button></div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="liLoan" tabindex="-1" aria-labelledby="liLoanTitle" aria-hidden="true">
+    <div class="modal-dialog">
+        <form class="modal-content" data-save="SaveLoan" autocomplete="off">
+            <div class="modal-header"><h2 class="modal-title h5" id="liLoanTitle">Edit borrowed book</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body">
+                <input type="hidden" name="id" />
+                <p class="fw-semibold mb-2" data-about-text></p>
+                <div class="row g-2">
+                    <div class="col-sm-6"><label class="form-label small mb-1" for="liGivenOn">Given on</label><input type="date" class="form-control" id="liGivenOn" name="givenOn" max="@Model.Today.ToString("yyyy-MM-dd")" required /></div>
+                    <div class="col-sm-6"><label class="form-label small mb-1" for="liLastDay">Last day</label><input type="date" class="form-control" id="liLastDay" name="dueOn" required /></div>
+                    <div class="col-12"><label class="form-label small mb-1" for="liBackOn">Returned on (empty = the book is still out)</label><input type="date" class="form-control" id="liBackOn" name="returnedOn" max="@Model.Today.ToString("yyyy-MM-dd")" /></div>
+                </div>
+                <div class="bo-err" aria-live="polite"></div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Back</button><button type="submit" class="btn btn-primary">Save</button></div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="liAsk" tabindex="-1" aria-labelledby="liAskTitle" aria-hidden="true">
+    <div class="modal-dialog bo-wide">
+        <form class="modal-content" data-save="AskFor" autocomplete="off">
+            <div class="modal-header"><h2 class="modal-title h5" id="liAskTitle">Add a request</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <div data-choose="FreeBooks?all=true" data-name="id" data-empty="No printed book yet. Add one in Books.">
+                            <label class="form-label small mb-1" for="liAskBook">Book</label>
+                            <input type="search" class="form-control mb-2" id="liAskBook" data-find placeholder="Type a book, writer or number" />
+                            <div class="stu-find mb-3" data-list></div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div data-choose="People" data-name="person" data-empty="There is nobody to choose yet.">
+                            <label class="form-label small mb-1" for="liAskWho">Who wants it</label>
+                            <input type="search" class="form-control mb-2" id="liAskWho" data-find placeholder="Type a name or a Student ID" />
+                            <div class="stu-find mb-3" data-list></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="bo-err" aria-live="polite"></div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Back</button><button type="submit" class="btn btn-primary">Add</button></div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="liRequest" tabindex="-1" aria-labelledby="liRequestTitle" aria-hidden="true">
+    <div class="modal-dialog">
+        <form class="modal-content" data-save="SaveRequest" autocomplete="off">
+            <div class="modal-header"><h2 class="modal-title h5" id="liRequestTitle">Edit request</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body">
+                <input type="hidden" name="id" />
+                <p class="fw-semibold mb-2" data-about-text></p>
+                <div class="row g-2">
+                    <div class="col-sm-6"><label class="form-label small mb-1" for="liAskedOn">Asked on</label><input type="date" class="form-control" id="liAskedOn" name="askedOn" max="@Model.Today.ToString("yyyy-MM-dd")" required /></div>
+                    <div class="col-sm-6"><label class="form-label small mb-1" for="liAskState">State</label><select class="form-select" id="liAskState" name="state">@foreach (var x in LibraryRequest.States) {
+                        <option>@x</option>
+                    }
+                </select></div>
+                <div class="col-12"><label class="form-label small mb-1" for="liAskAnswer">Answer (the person can read it; not for Waiting)</label><input type="text" class="form-control" id="liAskAnswer" name="answer" maxlength="200" /></div>
+            </div>
+            <div class="bo-err" aria-live="polite"></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Back</button><button type="submit" class="btn btn-primary">Save</button></div>
+    </form>
+</div>
+</div>
+
+<div class="modal fade" id="liAnswer" tabindex="-1" aria-labelledby="liAnswerTitle" aria-hidden="true">
+    <div class="modal-dialog">
+        <form class="modal-content" data-save="GiveRequest" autocomplete="off">
+            <div class="modal-header"><h2 class="modal-title h5" id="liAnswerTitle">Give the book</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body">
+                <input type="hidden" name="id" />
+                <p class="fw-semibold mb-2" data-about-text></p>
+                <label class="form-label small mb-1" for="liAnswerDue">Last day</label><input type="date" class="form-control" id="liAnswerDue" name="dueOn" min="@Model.Today.ToString("yyyy-MM-dd")" required />
+                <div class="bo-err" aria-live="polite"></div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Back</button><button type="submit" class="btn btn-primary">Give</button></div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="liRefuse" tabindex="-1" aria-labelledby="liRefuseTitle" aria-hidden="true">
+    <div class="modal-dialog">
+        <form class="modal-content" data-save="RefuseRequest" autocomplete="off">
+            <div class="modal-header"><h2 class="modal-title h5" id="liRefuseTitle">Refuse the request</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body">
+                <input type="hidden" name="id" />
+                <p class="fw-semibold mb-2" data-about-text></p>
+                <label class="form-label small mb-1" for="liWhyNot">Reason (optional, the person can read it)</label><input type="text" class="form-control" id="liWhyNot" name="answer" maxlength="200" />
+                <div class="bo-err" aria-live="polite"></div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Back</button><button type="submit" class="btn btn-danger">Refuse</button></div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="liExtend" tabindex="-1" aria-labelledby="liExtendTitle" aria-hidden="true">
+    <div class="modal-dialog">
+        <form class="modal-content" data-save="Extend" autocomplete="off">
+            <div class="modal-header"><h2 class="modal-title h5" id="liExtendTitle">Give more days</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body">
+                <input type="hidden" name="id" />
+                <p class="fw-semibold mb-2" data-about-text></p>
+                <label class="form-label small mb-1" for="liMore">New last day</label><input type="date" class="form-control" id="liMore" name="dueOn" min="@Model.Today.ToString("yyyy-MM-dd")" required />
+                <div class="bo-err" aria-live="polite"></div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Back</button><button type="submit" class="btn btn-primary">Save</button></div>
+        </form>
+    </div>
+</div>
+}
+
+@section Scripts {
+    <script src="~/js/pick-list.js" asp-append-version="true"></script>
+    <script src="~/js/payment-receipt.js" asp-append-version="true"></script>
+    <script src="~/js/doc-view.js" asp-append-version="true"></script>
+    <script src="~/js/board-page.js" asp-append-version="true"></script>
+}

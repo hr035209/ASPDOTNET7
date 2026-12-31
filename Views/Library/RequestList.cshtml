@@ -1,0 +1,60 @@
+﻿@model ASPDOTNET.Models.LibraryVm
+@{
+    var c = System.Globalization.CultureInfo.InvariantCulture;
+    string[] colors = { "#1f51bd", "#15773a", "#6430c0", "#b0215f", "#0f6f67", "#a8440b" };
+    int no = Model.Pager.Skip;
+    string due = Model.Today.AddDays(14).ToString("yyyy-MM-dd", c);
+}
+<div data-title="@(Model.IsAdmin ? "Requests" : "My requests")" data-new-loans="@Model.NewLoans" data-new-requests="@Model.NewRequests" data-counts="@System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object> { ["request"] = Model.StateCounts })">
+    @if (Model.Requests.Count == 0)
+    {
+        <div class="stu-none">@(Model.Query.State != null || !string.IsNullOrEmpty(Model.Query.Q) ? "Nothing found." : Model.IsAdmin ? "Nobody has asked for a book yet. Add a request with the + button." : "You have not asked for a book yet. Open Books and press Request.")</div>
+    }
+    else
+    {
+        <div class="stu-scroll" tabindex="0" role="region" aria-label="Requests">
+            <div class="stu-list bo-reqs @(Model.IsAdmin ? "" : "own")">
+                <div class="stu-headrow"><span>No.</span><span>Book</span>@if (Model.IsAdmin) { <span>Name</span><span>Student ID</span> }<span>Asked on</span>@if (Model.IsAdmin) { <span>Free copies</span> }<span>State</span><span>Answer</span><span>Action</span></div>
+                @foreach (var r in Model.Requests)
+                {
+                    var q = r.Request;
+                    bool waits = q.State == "Waiting";
+                    int free = Math.Max(0, r.Free);
+
+                    no++;
+                    <div class="stu-row">
+                        <span class="stu-no" style="background:@colors[(no - 1) % colors.Length]">@no</span>
+                        <span class="stu-name">@r.Title</span>
+                        @if (Model.IsAdmin)
+                        {
+                            <span>@q.UserName</span>
+                            <span>@(q.UserCode == "" ? "Teacher" : q.UserCode)</span>
+                        }
+                        <span>@q.AskedOn.ToString("dd MMM yyyy", c)</span>
+                        @if (Model.IsAdmin) { <span>@free</span> }
+                        <span><span class="stu-pill @LibraryRequest.Css(q.State)">@q.State</span></span>
+                        <span>@(q.Answer ?? (waits && free == 0 ? "All copies are borrowed now" : "-"))</span>
+                        <span class="stu-acts">
+                            @if (Model.IsAdmin)
+                            {
+                                <button type="button" class="icon-btn icon-edit" data-open="liRequest" data-about="@r.Title, @q.UserName" title="Edit" aria-label="Edit the request for @r.Title, @q.UserName"
+                                        data-fill="@System.Text.Json.JsonSerializer.Serialize(new { id = q.Id, askedOn = q.AskedOn.ToString("yyyy-MM-dd", c), state = q.State, answer = q.Answer })"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 00-4-4L4 16v4zM14 6l4 4" /></svg></button>
+                                <button type="button" class="icon-btn icon-delete del" title="Delete" aria-label="Delete the request for @r.Title, @q.UserName" data-ask="Delete the request of @q.UserName for &quot;@r.Title&quot;?" data-post="DeleteRequest" data-id="@q.Id" data-word="Delete"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" /></svg></button>
+                                if (waits)
+                                {
+                                    if (free > 0) { <button type="button" class="stu-mark in" data-open="liAnswer" data-about="@r.Title, @q.UserName" data-fill="@System.Text.Json.JsonSerializer.Serialize(new { id = q.Id, dueOn = due })">Give</button> }
+                                    <button type="button" class="stu-mark bo-no" data-open="liRefuse" data-about="@r.Title, @q.UserName" data-fill="@System.Text.Json.JsonSerializer.Serialize(new { id = q.Id })">Refuse</button>
+                                }
+                            }
+                            else if (waits)
+                            {
+                                <button type="button" class="stu-mark bo-no del" data-ask="Cancel your request for &quot;@r.Title&quot;?" data-post="CancelRequest" data-id="@q.Id" data-word="Yes, cancel it">Cancel</button>
+                            }
+                        </span>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    <partial name="BoardPager" model="Model.Pager" />
+</div>

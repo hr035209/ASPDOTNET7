@@ -1,0 +1,140 @@
+﻿@model ASPDOTNET.Models.StudentMainVm
+@{
+    var s = Model.Student!;
+    string baseUrl = Url.Action("Index", "Student") ?? "/Student";
+    string[] colors = { "#1f51bd", "#15773a", "#6430c0", "#b0215f", "#0f6f67", "#a8440b" };
+    string Day(DateOnly d) => d.ToString("dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+    string Money(decimal d) => d.ToString("#,0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    var facts = new List<(string Name, string? Value)>
+    {
+        ("Phone", s.Phone), ("Email", s.Email), ("Guardian", s.Guardian), ("Guardian phone", s.GuardianPhone),
+        ("Birth date", s.BirthDate.HasValue ? Day(s.BirthDate.Value) : null), ("Address", s.Address)
+    };
+}
+
+<div data-title="@(Model.IsStudent ? "My page" : "Student profile")">
+    @if (!Model.IsStudent)
+    {
+        <div class="stu-top">
+            <h2>@s.FullName</h2>
+            @if (Model.IsAdmin && s.DeletedAt == null)
+            {
+                <button type="button" class="btn btn-sm btn-outline-primary" data-newpass="@s.Id" data-name="@s.FullName">New password</button>
+                <a href="@baseUrl?view=form&id=@s.Id" data-nav class="btn btn-sm btn-outline-primary">Edit</a>
+            }
+            <a href="@baseUrl" data-back class="btn btn-sm btn-outline-primary">&larr; Back to students</a>
+        </div>
+    }
+
+    <div class="stu-box stu-who">
+        @if (!string.IsNullOrEmpty(s.ImageUrl))
+        {
+            <img class="stu-face" src="@s.ImageUrl" alt="@s.FullName" />
+        }
+        else
+        {
+            <span class="stu-face" style="background:@colors[(s.Serial - 1) % colors.Length]" aria-hidden="true">@s.FullName[..1].ToUpperInvariant()</span>
+        }
+        <div class="stu-facts flex-grow-1">
+            <div><small>Name</small><b>@s.FullName</b></div>
+            <div><small>Student ID (user ID)</small><b>@s.Code</b></div>
+            <div><small>Serial</small><b>@s.Serial@(s.DeletedAt != null ? " (deleted)" : "")</b></div>
+            <div><small>Category</small><b>@(s.Category?.Name ?? "-")</b></div>
+        </div>
+    </div>
+
+    @if (Model.Now != null && s.DeletedAt == null)
+    {
+        <div class="stu-box">
+            <h3>Attendance</h3>
+            <div data-live="@Url.Action("Presence", "Student")?id=@s.Id">
+                <partial name="_Presence" model="Model.Now" />
+            </div>
+        </div>
+    }
+
+    @if (s.DeletedAt == null)
+    {
+        <div class="stu-box">
+            <h3>Exams and results</h3>
+            <div data-live="@Url.Action("Results", "Student")?id=@s.Id">
+                <partial name="ExamResults" model="Model.Results" />
+            </div>
+        </div>
+    }
+
+    <div class="stu-box">
+        <h3>Courses</h3>
+        <div class="stu-scroll">
+            <table class="stu-table">
+                <thead>
+                    <tr><th>Course</th><th>Batch</th><th>Teacher</th><th>Status</th><th>Admission</th><th>Cancelled</th><th>Payment</th><th>Paid (BDT)</th><th>Left (BDT)</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var c in Model.Courses)
+                    {
+                        <tr>
+                            <td><b>@c.Course</b></td>
+                            <td>@(c.Batch == "" ? "-" : c.Batch)</td>
+                            <td>@(c.Teacher == "" ? "-" : c.Teacher)</td>
+                            <td><span class="stu-pill @StudentType.Css(c.Status)">@c.Status</span></td>
+                            <td>@Day(c.AdmittedOn)</td>
+                            <td>
+                                @if (c.CancelledOn.HasValue)
+                                {
+                                    <span class="stu-off">@Day(c.CancelledOn.Value)</span>
+                                    @(string.IsNullOrEmpty(c.CancelReason) ? "" : " (" + c.CancelReason + ")")
+                                }
+                                else
+                                {
+                                    @("-")
+                                }
+                            </td>
+                            <td>
+                                <span class="stu-pill @StudentType.Css(c.Payment)">@c.Payment</span>
+                                @if (Model.IsAdmin && s.DeletedAt == null && c.Status != "Cancelled" && c.Due > 0 && c.Paid <= 0)
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-primary py-0 ms-1" data-pay="@s.Id" data-name="@s.FullName" data-course="@c.CourseId" data-title="@c.Course" data-left="@c.Due.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)">Take payment</button>
+                                }
+                                else if (Model.IsAdmin && s.DeletedAt == null && c.Paid > 0)
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-danger py-0 ms-1" data-unpay="@s.Id" data-name="@s.FullName" data-course="@c.CourseId" data-title="@c.Course">Cancel payment</button>
+                                }
+                            </td>
+                            <td>@(c.Due > 0 ? Money(c.Paid) : "-")</td>
+                            <td>@(c.Due > 0 ? Money(Math.Max(0, c.Due - c.Paid)) : "-")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="stu-box">
+        <h3>Details</h3>
+        <div class="stu-facts">
+            @foreach (var f in facts)
+            {
+                <div><small>@f.Name</small><b>@(string.IsNullOrEmpty(f.Value) ? "-" : f.Value)</b></div>
+            }
+        </div>
+    </div>
+
+    @if (Model.IsAdmin)
+    {
+        <div class="stu-box">
+            <h3>History</h3>
+            @if (Model.Logs.Count == 0)
+            {
+                <div>Nothing yet.</div>
+            }
+            <ul class="stu-logs">
+                @foreach (var l in Model.Logs)
+                {
+                    <li><b>@l.At.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt", System.Globalization.CultureInfo.InvariantCulture)</b>, @l.ByName: @l.Text</li>
+                }
+            </ul>
+        </div>
+    }
+</div>

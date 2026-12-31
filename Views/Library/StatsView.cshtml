@@ -1,0 +1,220 @@
+﻿@model ASPDOTNET.Models.LibraryVm
+@{
+    var s = Model.Stats;
+    var c = System.Globalization.CultureInfo.InvariantCulture;
+    string home = Url.Action("Index", "Library") ?? "";
+    string N(double x) => Math.Round(x, 2).ToString(c);
+    int Percent(int part, int all) => all == 0 ? 0 : (int)Math.Round(part * 100.0 / all);
+
+    var tiles = new (string Name, int Number, string Link, string Color, int Of, string Note, string Icon)[]
+    {
+        ("Books", s.Books, home, "--s1", 0, "in " + s.CategoryCount + (s.CategoryCount == 1 ? " category" : " categories"), "M4 5a2 2 0 012-2h13v15H6a2 2 0 00-2 2zM4 20a2 2 0 002 1h13M8 7h7"),
+        ("Printed copies", s.Copies, home, "--s7", 0, (s.Books == 0 ? 0 : (double)s.Copies / s.Books).ToString("0.#", c) + " for a book on average", "M4 4h4v16H4zM10 4h4v16h-4zM16 5l4-1 3 15-4 1z"),
+        ("On the shelf", s.OnShelf, home + "?state=free", "--s6", s.Copies, "of all copies", "M3 4v17M21 4v17M3 12h18M3 20h18M7 5v7M11 5v7M15 6l2 6"),
+        ("Borrowed now", s.Borrowed, home + "?view=loans", "--s2", s.Copies, "of all copies", "M4 12h13M13 7l5 5-5 5M20 4v16"),
+        ("Late now", s.Late, home + "?view=loans&state=Late", "--s8", s.Borrowed, "of the borrowed", "M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 3"),
+        ("Books with a file", s.Files, home + "?state=file", "--s3", s.Books, "of all books", "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6")
+    };
+
+    // ---- the curve: 1000 x 100, stretched to the box
+    int count = Math.Max(1, s.Months.Count), high = Math.Max(1, s.Months.Count == 0 ? 0 : s.Months.Max(m => Math.Max(m.Number, m.Number2)));
+    int step = new[] { 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000 }.FirstOrDefault(x => x * 4 >= high, high), top = (high + step - 1) / step * step;
+    double X(int i) => (i + 0.5) * 1000 / count;
+    double Y(int v) => 100 - v * 100.0 / top;
+    string Curve(Func<LibraryBar, int> of)
+    {
+        var d = new System.Text.StringBuilder();
+
+        for (int i = 0; i < s.Months.Count; i++)
+        {
+            double x = X(i), y = Y(of(s.Months[i]));
+
+            if (i == 0) { d.Append($"M{N(x)} {N(y)}"); continue; }
+
+            double middle = (X(i - 1) + x) / 2;
+
+            d.Append($"C{N(middle)} {N(Y(of(s.Months[i - 1])))} {N(middle)} {N(y)} {N(x)} {N(y)}");
+        }
+
+        return d.ToString();
+    }
+
+    // ---- the rings
+    var copies = new List<(string Name, int Number, string Color)> { ("On the shelf", s.OnShelf, "--s6"), ("Borrowed, in time", Math.Max(0, s.Borrowed - s.Late), "--s4"), ("Late", s.Late, "--s8") };
+    var categories = s.Categories.Select((k, i) => (k.Name, k.Number, Color: "--s" + (i + 1))).ToList();
+    var rings = new (string Title, string Middle, string Empty, List<(string Name, int Number, string Color)> Parts)[]
+    {
+        ("Where are the copies?", "copies", "No printed copy yet.", copies),
+        ("Books in each category", "books", "No book yet.", categories)
+    };
+    string First(string name) => string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => System.Globalization.StringInfo.GetNextTextElement(w))).ToUpperInvariant();
+}
+<div data-title="Statistics" class="bo-stats">
+    <div class="st-tiles">
+        @foreach (var t in tiles)
+        {
+            <a href="@t.Link" data-nav style="--t:var(@t.Color)">
+                <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="@t.Icon" /></svg></span>
+                <b>@t.Number</b><span class="n">@t.Name</span>
+                <span class="m"><i style="width:@(t.Link == home ? (t.Number > 0 ? 100 : 0) : Percent(t.Number, t.Of))%"></i></span>
+                <small>@(t.Link == home ? t.Note : Percent(t.Number, t.Of) + "% " + t.Note)</small>
+            </a>
+        }
+    </div>
+
+    <div class="st-grid">
+        <section class="st-box w8">
+            <h3>Books given and returned, last @Model.Query.Months months</h3>
+            <div class="st-key"><span style="--k:var(--s1)"><i></i>Given: @s.Given</span><span style="--k:var(--s2)"><i></i>Returned: @s.Returned</span></div>
+            <div class="st-curve">
+                <div class="st-plot">
+                    @for (int v = 0; v <= top; v += step)
+                    {
+                        <div class="grid" style="bottom:@N(v * 100.0 / top)%"><span>@v</span></div>
+                    }
+                    <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+                        <defs><linearGradient id="stFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--s1);stop-opacity:.45" /><stop offset="1" style="stop-color:var(--s1);stop-opacity:.03" /></linearGradient></defs>
+                        <path d="@Curve(m => m.Number)L@(N(X(s.Months.Count - 1))) 100L@(N(X(0))) 100Z" fill="url(#stFill)" />
+                        <path class="line" d="@Curve(m => m.Number2)" style="stroke:var(--s2)" />
+                        <path class="line" d="@Curve(m => m.Number)" style="stroke:var(--s1)" />
+                    </svg>
+                    @for (int i = 0; i < s.Months.Count; i++)
+                    {
+                        var m = s.Months[i];
+
+                        if (m.Number2 > 0)
+                        {
+                            <span class="dot" style="--k:var(--s2);left:@N(X(i) / 10)%;bottom:@N(100 - Y(m.Number2))%"></span>
+                        }
+                        if (m.Number > 0)
+                        {
+
+                            <span class="dot" style="--k:var(--s1);left:@N(X(i) / 10)%;bottom:@N(100 - Y(m.Number))%">@if (count <= 12 && m.Number >= m.Number2) {
+                                <b>@m.Number</b>
+                            }
+                        </span>
+                    }
+                }
+                @for (int i = 0; i < s.Months.Count; i++)
+                {
+                    var m = s.Months[i];
+
+                    <div class="st-hit @(i * 2 >= count ? "end" : "")" tabindex="0" style="left:@N(i * 100.0 / count)%;width:@N(100.0 / count)%" aria-label="@m.About: @m.Number given, @m.Number2 returned">
+                        @if (count <= 6 || (count - 1 - i) % (count / 6) == 0)
+                        {
+                            <span>@m.Name</span>
+                        }
+                        <div class="tip st-leg"><b class="ms-0">@m.About</b><br /><i style="--k:var(--s1)"></i>Given: <b class="ms-0">@m.Number</b><br /><i style="--k:var(--s2)"></i>Returned: <b class="ms-0">@m.Number2</b></div>
+                    </div>
+                }
+            </div>
+        </div>
+    </section>
+
+    @foreach (var r in rings)
+    {
+        int all = r.Parts.Sum(p => p.Number);
+        double at = 0;
+
+        <section class="st-box">
+            <h3>@r.Title</h3>
+            @if (all == 0)
+            {
+                <p>@r.Empty</p>
+            }
+            else
+            {
+                <div class="st-ring">
+                    <div class="st-donut">
+                        <svg viewBox="0 0 120 120" role="img" aria-label="@r.Title">
+                            <circle class="bg" cx="60" cy="60" r="48" />
+                            @foreach (var p in r.Parts.Where(p => p.Number > 0))
+                            {
+                                double part = p.Number * 100.0 / all, shown = part > 99.9 ? 100 : Math.Max(0.6, part - 0.9);
+
+                                <circle cx="60" cy="60" r="48" pathLength="100" style="stroke:var(@p.Color)" stroke-dasharray="@N(shown) @N(100 - shown)" stroke-dashoffset="@N(-at)"><title>@p.Name: @p.Number</title></circle>
+                                at += part;
+                            }
+                        </svg>
+                        <div><b>@all</b>@r.Middle</div>
+                    </div>
+                    <div class="st-leg">
+                        @foreach (var p in r.Parts)
+                        {
+                            <div style="--k:var(@p.Color)"><i></i><span>@p.Name</span><b>@p.Number</b><small>@Percent(p.Number, all)%</small></div>
+                        }
+                    </div>
+                </div>
+            }
+        </section>
+    }
+
+    <section class="st-box">
+        <h3>Returned in time</h3>
+        @if (s.Returned == 0)
+        {
+            <p>No book was returned in this time.</p>
+        }
+        else
+        {
+            int share = Percent(s.InTime, s.Returned);
+
+            <div class="st-ring">
+                <div class="st-donut">
+                    <svg viewBox="0 0 120 120" role="img" aria-label="@share percent came back in time"><circle class="bg" cx="60" cy="60" r="48" /><circle cx="60" cy="60" r="48" pathLength="100" style="stroke:var(--s3)" stroke-dasharray="@N(s.InTime * 100.0 / s.Returned) 100"><title>@s.InTime of @s.Returned</title></circle></svg>
+                    <div><b>@share%</b>in time</div>
+                </div>
+                <div class="st-leg">
+                    <div style="--k:var(--s3)"><i></i><span>In time</span><b>@s.InTime</b></div>
+                    <div style="--k:color-mix(in srgb, var(--ink) 13%, transparent)"><i></i><span>After the last day</span><b>@(s.Returned - s.InTime)</b></div>
+                    <div><span>A book is kept</span><b>@s.DaysKept.ToString("0.#", c) days</b></div>
+                </div>
+            </div>
+        }
+    </section>
+
+    <section class="st-box">
+        <h3>Late now</h3>
+        @if (s.LateNow.Count == 0)
+        {
+            <div class="st-fine"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 6L20 6" /></svg><p>No book is late.</p></div>
+        }
+        @foreach (var r in s.LateNow.Take(4))
+        {
+            int days = Model.Today.DayNumber - r.Loan.DueOn.DayNumber;
+
+            <div class="st-top" style="--k:var(--s8)"><span class="face" aria-hidden="true">@First(r.Loan.UserName)</span><div class="who"><b>@r.Loan.UserName</b>@(r.Loan.UserCode == "" ? "" : ", " + r.Loan.UserCode)</div><div class="who">@r.Title</div><span class="stu-pill Cancelled">@days @(days == 1 ? "day" : "days")</span></div>
+        }
+        @if (s.Late > 4)
+        {
+            <a href="@home?view=loans&state=Late" data-nav>See all @s.Late</a>
+        }
+    </section>
+
+    <section class="st-box w6">
+        <h3>Most borrowed books</h3>
+        @if (s.TopBooks.Count == 0)
+        {
+            <p>No book was given in this time.</p>
+        }
+        @for (int i = 0; i < s.TopBooks.Count; i++)
+        {
+            var b = s.TopBooks[i];
+
+            <div class="st-top" style="--k:var(--s7)" title="@b.Name: @b.Number"><span class="face book" aria-hidden="true">@(i + 1)</span><div class="who"><b>@b.Name</b>@(b.About == "" ? "" : ", " + b.About)</div><strong>@b.Number</strong><div class="bar"><i style="width:@Percent(b.Number, s.TopBooks[0].Number)%"></i></div></div>
+        }
+    </section>
+
+    <section class="st-box w6">
+        <h3>Who borrows most</h3>
+        @if (s.TopPeople.Count == 0)
+        {
+            <p>No book was given in this time.</p>
+        }
+        @foreach (var b in s.TopPeople)
+        {
+            <div class="st-top" style="--k:var(--s1)" title="@b.Name: @b.Number"><span class="face" aria-hidden="true">@First(b.Name)</span><div class="who"><b>@b.Name</b>, @b.About</div><strong>@b.Number</strong><div class="bar"><i style="width:@Percent(b.Number, s.TopPeople[0].Number)%"></i></div></div>
+        }
+    </section>
+</div>
+</div>

@@ -1,0 +1,175 @@
+﻿@model ASPDOTNET.Models.StudentMainVm
+@{
+    var s = Model.Student;
+    string baseUrl = Url.Action("Index", "Student") ?? "/Student";
+    var payTypes = Model.Types.Where(t => t.Kind == "pay").ToList();
+    string own = payTypes.Count > 0 ? "own" : "";
+    string FeeOf(string courseId) => Model.Fees.FirstOrDefault(f => f.CourseId.ToString() == courseId)?.Text() ?? "";
+    var payers = Model.Payers.Where(p => p.Note == "").GroupBy(p => p.UserId).ToList();
+    string today = DateTime.Now.ToString("yyyy-MM-dd");
+}
+
+<form id="stuForm" data-title="@(s == null ? "Admission" : "Edit student")" autocomplete="off" novalidate>
+    <input type="hidden" name="Id" value="@(s?.Id ?? 0)" />
+
+    <div class="stu-top">
+        <h2>@(s == null ? "New admission" : s.FullName + " (" + s.Code + ")")</h2>
+        <a href="@baseUrl" data-back class="btn btn-sm btn-outline-primary">&larr; Back to students</a>
+    </div>
+
+    <div class="stu-box">
+        <h3>1. Student</h3>
+        @if (s == null && payers.Count > 0)
+        {
+            <div class="stu-paid">
+                <label for="sfPayer">Already paid on the PAYMENT page (@payers.Count)</label>
+                <select class="form-select" name="PayerId" id="sfPayer">
+                    <option value="0">Choose the person who has paid, or leave it for a new person</option>
+                    @foreach (var g in payers)
+                    {
+                        <option value="@g.Key" data-name="@g.First().Name" data-email="@g.First().Email" data-courses="@string.Join(",", g.Select(p => p.CourseId).Distinct())">@g.First().Name (@g.First().Email): @string.Join(", ", g.Select(p => p.Course + " " + p.Amount.ToString("#,0.##", System.Globalization.CultureInfo.InvariantCulture) + " BDT"))</option>
+                    }
+                </select>
+            </div>
+        }
+        <div class="stu-form">
+            <label>Full name *<input class="form-control" name="FullName" maxlength="100" value="@s?.FullName" /></label>
+            <label>
+                Category *
+                <select class="form-select" name="CategoryId" id="sfCat">
+                    <option value="0">Choose a category</option>
+                    @foreach (var c in Model.Categories)
+                    {
+                        <option value="@c.Value" selected="@(s?.CategoryId?.ToString() == c.Value)">@c.Name</option>
+                    }
+                </select>
+            </label>
+            <label>Phone<input class="form-control" name="Phone" maxlength="30" inputmode="tel" value="@s?.Phone" placeholder="01XXXXXXXXX" /></label>
+            <label>Email<input class="form-control" name="Email" type="email" maxlength="150" value="@s?.Email" /></label>
+            <label>Guardian<input class="form-control" name="Guardian" maxlength="100" value="@s?.Guardian" /></label>
+            <label>Guardian phone<input class="form-control" name="GuardianPhone" maxlength="30" inputmode="tel" value="@s?.GuardianPhone" placeholder="01XXXXXXXXX" /></label>
+            <label>Birth date<input class="form-control" name="BirthDate" type="date" max="@today" value="@(s?.BirthDate?.ToString("yyyy-MM-dd"))" /></label>
+            <label>Address<input class="form-control" name="Address" maxlength="300" value="@s?.Address" /></label>
+            <div class="wide">
+                <label for="sfPhoto">Photo (JPG, PNG or WEBP, up to 5 MB)</label>
+                <div class="stu-photo">
+                    <img id="sfPhotoShow" src="@(string.IsNullOrEmpty(s?.ImageUrl) ? "data:," : s.ImageUrl)" alt="Photo of the student" class="@(string.IsNullOrEmpty(s?.ImageUrl) ? "d-none" : "")" />
+                    <input class="form-control" type="file" id="sfPhoto" accept="image/jpeg,image/png,image/webp,image/gif" />
+                    <button type="button" class="btn btn-sm btn-outline-danger @(string.IsNullOrEmpty(s?.ImageUrl) ? "d-none" : "")" id="sfPhotoOff">Remove</button>
+                    <input type="hidden" name="ImageUrl" id="sfImage" value="@s?.ImageUrl" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="stu-box">
+        <h3>2. Course</h3>
+        <div id="sfCourses">
+            @foreach (var c in Model.Courses)
+            {
+                if (c.Status == "Cancelled")
+                {
+                    <div class="stu-crow"><div class="title">@c.Course</div><div class="title"><span class="stu-pill Cancelled">Cancelled</span></div></div>
+                    continue;
+                }
+
+                <div class="stu-crow @own" data-row data-course="@c.CourseId">
+                    <input type="hidden" data-f="AdmissionId" value="@c.AdmissionId" />
+                    <input type="hidden" data-f="CourseId" value="@c.CourseId" />
+                    <div class="title">@c.Course</div>
+                    <div class="fld">
+                        <span>Batch</span>
+                        <div class="stu-combo">
+                            <input class="form-control" data-f="Batch" maxlength="60" value="@c.Batch" placeholder="Type or pick" role="combobox" aria-label="Batch" aria-expanded="false" autocomplete="off" />
+                            <button type="button" class="arrow" data-combo tabindex="-1" aria-label="Show the batches">&#9662;</button>
+                            <div class="stu-combolist d-none" role="listbox" aria-label="Batches"></div>
+                        </div>
+                    </div>
+                    <label>
+                        Status
+                        <select class="form-select" data-f="Status">
+                            <option selected="@(c.Status == "Current")">Current</option>
+                            <option selected="@(c.Status == "Former")">Former</option>
+                            @foreach (var t in Model.Types.Where(t => t.Kind == "status"))
+                            {
+                                <option selected="@(c.Status == t.Name)">@t.Name</option>
+                            }
+                        </select>
+                    </label>
+                    @if (payTypes.Count > 0)
+                    {
+                        <label>
+                            Payment
+                            <select class="form-select" data-f="PayType">
+                                <option value="">Automatic</option>
+                                @foreach (var t in payTypes)
+                                {
+                                    <option selected="@(c.PayType == t.Name)">@t.Name</option>
+                                }
+                            </select>
+                        </label>
+                    }
+                    <label>Admission date<input class="form-control" type="date" data-f="AdmittedOn" value="@c.AdmittedOn.ToString("yyyy-MM-dd")" /></label>
+                    <div class="feeline">@FeeOf(c.CourseId.ToString()) @(c.Due > 0 ? "Payment: " + c.Payment + "." : "")</div>
+                </div>
+            }
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-primary" id="sfMore">+ @(s == null ? "Another course" : "Add course")</button>
+    </div>
+
+    <div class="stu-end">
+        <div class="msg" id="sfErr" aria-live="assertive"></div>
+        <button type="submit" class="btn btn-primary px-4" id="sfSave">Save student</button>
+    </div>
+
+    <template id="sfRow">
+        <div class="stu-crow new @own" data-row>
+            <input type="hidden" data-f="AdmissionId" value="0" />
+            <div class="fld">
+                <span>Course *</span>
+                <div class="stu-combo">
+                    <select class="form-select" data-f="CourseId" aria-label="Course">
+                        <option value="0" data-parent="">Choose a course</option>
+                        @foreach (var c in Model.CourseOptions.Where(c => c.Count == 0))
+                        {
+                            <option value="@c.Value" data-parent="@c.Parent" data-fee="@FeeOf(c.Value)">@c.Name</option>
+                        }
+                    </select>
+                    <button type="button" class="off d-none" data-row-off title="Remove this course" aria-label="Remove this course">&#10005;</button>
+                </div>
+            </div>
+            <div class="fld">
+                <span>Batch</span>
+                <div class="stu-combo">
+                    <input class="form-control" data-f="Batch" maxlength="60" placeholder="Type or pick" role="combobox" aria-label="Batch" aria-expanded="false" autocomplete="off" />
+                    <button type="button" class="arrow" data-combo tabindex="-1" aria-label="Show the batches">&#9662;</button>
+                    <div class="stu-combolist d-none" role="listbox" aria-label="Batches"></div>
+                </div>
+            </div>
+            <input type="hidden" data-f="Status" value="Current" />
+            @if (payTypes.Count > 0)
+            {
+                <label>
+                    Payment
+                    <select class="form-select" data-f="PayType">
+                        <option value="">Automatic</option>
+                        @foreach (var t in payTypes)
+                        {
+                            <option>@t.Name</option>
+                        }
+                    </select>
+                </label>
+            }
+            <label>Admission date<input class="form-control" type="date" data-f="AdmittedOn" value="@today" /></label>
+            <div class="feeline d-none"></div>
+        </div>
+    </template>
+
+    @* the batches of all courses, for the Batch box (student-admin.js) *@
+    <div id="sfBatches" hidden>
+        @foreach (var b in Model.Batches)
+        {
+            <i data-id="@b.Value" data-name="@b.Name" data-course="@b.Parent" data-title="@(Model.CourseOptions.FirstOrDefault(c => c.Value == b.Parent)?.Name)"></i>
+        }
+    </div>
+</form>
